@@ -1,0 +1,1157 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sala de Situación Global — Panel Pentagon</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<style>
+  :root{
+    --bg:#0b0f17; --panel:#111827; --panel2:#0f1522; --line:#1f2a3a;
+    --txt:#e5e7eb; --muted:#94a3b8; --acc:#38bdf8; --up:#34d399; --down:#f87171;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;height:100%;background:var(--bg);color:var(--txt);
+    font:14px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+  body{display:flex;flex-direction:column}
+  a{color:var(--acc);text-decoration:none}
+  header{display:flex;align-items:center;gap:14px;padding:10px 16px;
+    background:linear-gradient(180deg,#0e1626,#0b0f17);border-bottom:1px solid var(--line)}
+  header h1{font-size:17px;margin:0;letter-spacing:.5px;white-space:nowrap}
+  header .grow{flex:1}
+  .pill{padding:3px 10px;border-radius:999px;font-size:12px;border:1px solid var(--line);color:var(--muted);white-space:nowrap}
+  .pill.ok{color:#86efac;border-color:#14532d}
+  .pill.bad{color:#fca5a5;border-color:#7f1d1d}
+  button{background:#1c2737;color:var(--txt);border:1px solid var(--line);border-radius:8px;
+    padding:6px 12px;cursor:pointer;font-size:13px}
+  button:hover{background:#243349}
+  #clock{font-variant-numeric:tabular-nums;color:var(--muted);white-space:nowrap}
+
+  .ticker{overflow:hidden;border-bottom:1px solid var(--line);background:#0d1420;position:relative}
+  .ticker-track{display:inline-flex;gap:28px;padding:7px 0;white-space:nowrap;
+    animation:tick 70s linear infinite;will-change:transform}
+  .ticker:hover .ticker-track{animation-play-state:paused}
+  @keyframes tick{from{transform:translateX(0)}to{transform:translateX(-50%)}}
+  .tick-item{display:inline-flex;gap:7px;align-items:baseline;font-variant-numeric:tabular-nums}
+  .tick-item b{color:#cbd5e1;font-weight:600}
+  .tick-item .up{color:var(--up)} .tick-item .down{color:var(--down)} .tick-item .flat{color:var(--muted)}
+  .weatherbar{display:flex;gap:16px;flex-wrap:wrap;padding:5px 16px;font-size:12px;
+    color:var(--muted);background:#0d1420;border-bottom:1px solid var(--line)}
+  .weatherbar b{color:var(--txt);font-weight:600}
+
+  main{display:grid;grid-template-columns:350px 1fr 330px;gap:10px;padding:10px;
+    flex:1;min-height:0}
+  .panel{background:var(--panel);border:1px solid var(--line);border-radius:12px;
+    display:flex;flex-direction:column;overflow:hidden;min-height:0}
+  .panel h2{font-size:13px;text-transform:uppercase;letter-spacing:1px;color:var(--muted);
+    margin:0;padding:10px 12px;border-bottom:1px solid var(--line);display:flex;gap:8px;align-items:center}
+  .panel h2 .grow{flex:1}
+  .panel h2 button{padding:3px 9px;font-size:12px}
+  .scroll{overflow-y:auto;flex:1;min-height:0}
+  .scroll::-webkit-scrollbar{width:8px}
+  .scroll::-webkit-scrollbar-thumb{background:#243044;border-radius:4px}
+
+  #newsTabs{display:flex;border-bottom:1px solid var(--line)}
+  #newsTabs .tab{flex:1;border:0;border-radius:0;background:transparent;color:var(--muted);
+    padding:8px;font-size:12.5px}
+  #newsTabs .tab.on{color:#fff;background:#16233a;box-shadow:inset 0 -2px 0 var(--acc)}
+  #tweetsPane{padding:10px}
+  #tweetsPane iframe{border-radius:10px;margin-bottom:10px}
+  .bsky-head{font-size:12px;color:var(--muted);padding:6px 2px;display:flex;gap:6px;align-items:center}
+  .bsky-head button{margin-left:auto;padding:2px 9px;font-size:11px}
+  .bsky-account{margin:4px 0 14px}
+  .bsky-account>.acc{color:#7dd3fc;font-size:12.5px;font-weight:700}
+  .bsky-post{background:var(--panel2);border:1px solid var(--line);border-radius:10px;
+    padding:8px 10px;margin:6px 0;font-size:12.5px}
+  .bsky-meta{color:var(--muted);font-size:11px;margin-top:5px}
+  .tweet-links{font-size:11.5px;color:var(--muted);padding:2px}
+  .tweet-links a{margin-right:10px}
+  #newsTools{padding:8px 10px;border-bottom:1px solid var(--line);display:flex;flex-direction:column;gap:7px}
+  #newsSearch{background:var(--panel2);border:1px solid var(--line);border-radius:8px;
+    color:var(--txt);padding:7px 10px;font-size:13px;width:100%}
+  .chips{display:flex;flex-wrap:wrap;gap:5px}
+  .chip{font-size:11px;padding:3px 8px;border-radius:999px;border:1px solid var(--line);
+    color:var(--muted);cursor:pointer;background:transparent}
+  .chip.on{color:#fff;background:#1d4ed8;border-color:#1d4ed8}
+  .news-item{padding:9px 12px;border-bottom:1px solid var(--line)}
+  .news-item:hover{background:#141d2e}
+  .news-meta{display:flex;gap:8px;font-size:11px;color:var(--muted);margin-bottom:3px}
+  .feed-tag{color:#7dd3fc}
+  .news-item a.title{color:var(--txt);font-weight:600;font-size:13.5px;display:block}
+  .news-item a.title:hover{color:var(--acc)}
+  .news-item p{margin:4px 0 0;font-size:12px;color:var(--muted)}
+  .empty{padding:18px;color:var(--muted);text-align:center}
+  .cve-item{padding:9px 12px;border-bottom:1px solid var(--line)}
+  .cve-item:hover{background:#141d2e}
+  .cve-head{display:flex;gap:8px;align-items:center;margin-bottom:2px}
+  .cve-id{font-weight:700;font-size:12.5px;color:#7dd3fc}
+  .cve-score{font-size:11px;padding:1px 7px;border-radius:6px;font-weight:700}
+  .cve-score.hi{color:#fecaca;background:rgba(239,68,68,.18)}
+  .cve-score.md{color:#fde68a;background:rgba(245,158,11,.15)}
+  .cve-score.lo{color:#bbf7d0;background:rgba(52,211,153,.12)}
+  .cve-date{color:var(--muted);font-size:11px;margin-left:auto}
+  .cve-item p{margin:3px 0 0;font-size:12px;color:var(--muted)}
+  .stat-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px;padding:10px}
+  .stat-card{background:var(--panel2);border:1px solid var(--line);border-radius:10px;padding:10px 12px}
+  .stat-card .k{font-size:10.5px;color:var(--muted);text-transform:uppercase;letter-spacing:.5px}
+  .stat-card .v{font-size:18px;font-weight:700;margin-top:3px;font-variant-numeric:tabular-nums}
+  .stat-card .y{font-size:10.5px;color:var(--muted)}
+  .crime-row{display:flex;justify-content:space-between;gap:8px;padding:6px 12px;
+    border-bottom:1px solid var(--line);font-size:12.5px}
+  .crime-row b{font-variant-numeric:tabular-nums}
+
+  #mapWrap{position:relative;border-radius:12px;overflow:hidden;border:1px solid var(--line)}
+  #map{position:absolute;inset:0;background:#0a0e14}
+  .map-ctl{position:absolute;top:10px;right:10px;z-index:800;background:rgba(13,20,32,.92);
+    border:1px solid var(--line);border-radius:10px;padding:9px 11px;font-size:12.5px;
+    display:flex;flex-direction:column;gap:6px;backdrop-filter:blur(4px)}
+  .map-ctl label{display:flex;gap:7px;align-items:center;cursor:pointer;color:var(--txt)}
+  .map-ctl .note{color:var(--muted);font-size:11px}
+  .legend{position:absolute;bottom:14px;left:10px;z-index:800;background:rgba(13,20,32,.92);
+    border:1px solid var(--line);border-radius:10px;padding:8px 11px;font-size:11.5px;color:var(--muted)}
+  .legend i{display:inline-block;width:9px;height:9px;border-radius:50%;margin:0 4px 0 10px}
+  .plane{filter:drop-shadow(0 1px 2px rgba(0,0,0,.6))}
+  .leaflet-popup-content-wrapper,.leaflet-popup-tip{background:#111827;color:var(--txt)}
+  .leaflet-popup-content{margin:10px 12px;font-size:12.5px}
+  .popup-btn{margin-top:7px;padding:4px 10px;font-size:12px}
+  .conf-title{font-weight:700;font-size:13.5px}
+  .conf-type{color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:1px}
+
+  .q-row{display:grid;grid-template-columns:1fr auto auto;gap:8px;align-items:center;
+    padding:8px 12px;border-bottom:1px solid var(--line)}
+  .q-row:hover{background:#141d2e}
+  .q-sym{font-weight:700;font-size:13px}
+  .q-sym small{display:block;color:var(--muted);font-weight:400;font-size:10.5px;
+    white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:150px}
+  .q-price{text-align:right;font-variant-numeric:tabular-nums;font-size:13px}
+  .q-chg{font-size:11.5px;padding:1px 6px;border-radius:6px;font-variant-numeric:tabular-nums}
+  .q-chg.up{color:var(--up);background:rgba(52,211,153,.12)}
+  .q-chg.down{color:var(--down);background:rgba(248,113,113,.12)}
+  canvas.spark{width:84px;height:24px}
+
+  footer{padding:6px 16px;color:#64748b;font-size:11px;border-top:1px solid var(--line);
+    display:flex;gap:14px;flex-wrap:wrap}
+  .banner{margin:8px 10px 0;padding:8px 12px;border-radius:10px;font-size:12.5px;
+    background:#3b2f14;border:1px solid #854d0e;color:#fde68a;display:none}
+  @media (max-width:1150px){
+    main{grid-template-columns:1fr;height:auto}
+    #mapWrap{height:62vh}
+    .panel{max-height:420px}
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>🌍 Sala de Situación</h1>
+  <span class="pill" id="statusPill">conectando…</span>
+  <span class="grow"></span>
+  <span id="clock"></span>
+  <button id="btnRefresh" title="Actualizar todo">⟳ Actualizar</button>
+</header>
+
+<div class="ticker"><div class="ticker-track" id="tickerTrack">
+  <span class="tick-item" style="color:var(--muted)">cargando cotizaciones…</span>
+</div></div>
+<div class="weatherbar" id="weatherBar"><span style="color:var(--muted)">cargando clima…</span></div>
+
+<div class="banner" id="proxyBanner">⚠️ Modo sin servidor: ejecutá <b>python3 serve.py</b> en la carpeta del panel para
+activar cotizaciones y vuelos en vivo. Las noticias y el radar de tormentas funcionan igual.</div>
+
+<main>
+  <section class="panel">
+    <h2>📰 Cartelera mundial <span class="grow"></span><button id="btnNews" title="Actualizar noticias">⟳</button></h2>
+    <div id="newsTabs">
+      <button class="tab on" data-tab="news">📰 Noticias</button>
+      <button class="tab" data-tab="cyber">🛡️ Ciber</button>
+      <button class="tab" data-tab="world">🌍 Mundo</button>
+      <button class="tab" data-tab="tweets">📣 Tuits</button>
+    </div>
+    <div id="newsTools">
+      <input id="newsSearch" type="search" placeholder="Buscar: ucrania, gaza, tormenta…">
+      <div class="chips" id="feedChips"></div>
+    </div>
+    <div class="scroll" id="newsList"><div class="empty">cargando noticias…</div></div>
+    <div class="scroll" id="tweetsPane" style="display:none">
+      <div class="bsky-head">📣 Bluesky — medios tech <span class="note">(en vivo)</span>
+        <button id="btnBsky" title="Actualizar">⟳</button></div>
+      <div id="bskyList"><div class="empty">cargando…</div></div>
+      <div class="bsky-head">𝕏 Widgets de X <span class="note">(X a veces limita; si quedan vacíos, abrí los enlaces)</span></div>
+      <div id="tweetsWidgets"></div>
+      <div class="tweet-links">Perfiles de X:
+        <a href="https://x.com/elonmusk" target="_blank" rel="noopener">@elonmusk</a>
+        <a href="https://x.com/sama" target="_blank" rel="noopener">@sama</a>
+        <a href="https://x.com/paulg" target="_blank" rel="noopener">@paulg</a>
+      </div>
+    </div>
+    <div class="scroll" id="cyberPane" style="display:none">
+      <div class="bsky-head">🛡️ Vulnerabilidades (CVE) <span class="note">(NVD · GitHub · CIRCL)</span>
+        <button id="btnCyber" title="Actualizar">⟳</button></div>
+      <div id="cveList"><div class="empty">cargando CVEs…</div></div>
+    </div>
+    <div class="scroll" id="worldPane" style="display:none">
+      <div class="bsky-head">🌍 Indicadores globales <span class="note">(Banco Mundial · OWID)</span>
+        <button id="btnWorld" title="Actualizar">⟳</button></div>
+      <div id="worldStats"><div class="empty">cargando…</div></div>
+      <div class="bsky-head">💰 Gasto militar <span class="note">(Banco Mundial · último año disponible)</span></div>
+      <div id="milSpendBox"><div class="empty">cargando…</div></div>
+      <div class="bsky-head">☀️ Clima espacial <span class="note">(NOAA SWPC)</span></div>
+      <div id="spaceBox"><div class="empty">cargando…</div></div>
+      <div class="bsky-head">🌊 Estado del mar <span class="note">(Open-Meteo · puertos)</span></div>
+      <div id="marineBox"><div class="empty">cargando…</div></div>
+      <div class="bsky-head">🚨 Crímenes y robos <span class="note">(police.uk · Londres)</span></div>
+      <div id="crimeBox"><div class="empty">cargando…</div></div>
+    </div>
+  </section>
+
+  <section id="mapWrap">
+    <div id="map"></div>
+    <div class="map-ctl">
+      <label><input type="checkbox" id="lyConflicts" checked> 🔥 Focos de conflicto <span class="note" id="conflictCount"></span></label>
+      <label><input type="checkbox" id="lyFlights"> ✈️ Aviones en vuelo <span class="note" id="flightCount"></span></label>
+      <label><input type="checkbox" id="lyRadar"> 🌧️ Radar de tormentas <span class="note" id="radarTime"></span></label>
+      <label><input type="checkbox" id="lyGoes"> 📡 Satélites IR en vivo <span class="note" id="goesInfo"></span></label>
+      <label><input type="checkbox" id="lyViirs"> 🌤️ Color real VIIRS <span class="note" id="viirsInfo"></span></label>
+      <label><input type="checkbox" id="lyQuakes"> 🌎 Terremotos <span class="note" id="quakeCount"></span></label>
+      <label><input type="checkbox" id="lyNature"> 🌋 Eventos naturales <span class="note" id="natureCount"></span></label>
+      <label><input type="checkbox" id="lyIss"> 🛰️ Estación ISS</label>
+      <label><input type="checkbox" id="lyAttacks"> 🦠 Ataques cibernéticos <span class="note" id="attackCount"></span></label>
+      <label><input type="checkbox" id="lyBases"> 🎖️ Bases militares <span class="note" id="baseCount"></span></label>
+      <label><input type="checkbox" id="lyShips"> 🚢 Barcos AIS <span class="note" id="shipCount"></span></label>
+      <label title="OpenSky no etiqueta militares: filtra por callsign (heurística)"><input type="checkbox" id="milFlightsOnly"> 🎖️ Solo militares</label>
+      <span class="note">Arrastrá el mapa para actualizar aviones.</span>
+    </div>
+    <div class="legend">
+      <b>Tipos de foco</b>
+      <i style="background:#ef4444"></i>guerra
+      <i style="background:#f59e0b"></i>político/social
+      <i style="background:#a78bfa"></i>desastre natural
+    </div>
+  </section>
+
+  <section class="panel">
+    <h2>📈 Cotizaciones <span class="grow"></span><button id="btnQuotes" title="Actualizar cotizaciones">⟳</button></h2>
+    <div class="scroll" id="quoteList"><div class="empty">cargando…</div></div>
+  </section>
+</main>
+
+<footer>
+  <span>Fuentes: BBC Mundo · Clarín · DW · France24 · NYT · NPR · Al Jazeera · TechCrunch · The Verge · Ars Technica · Hacker News · Xataka</span>
+  <span>Ciber: The Hacker News · SecurityWeek · BleepingComputer · Krebs · CISA · NIST · Project Zero · Schneier</span>
+  <span>Militar: Naval News · Defense News · Aviation Week · Bases: OpenStreetMap/Overpass · Barcos: AIS (aisstream.io) · Gasto: Banco Mundial</span>
+  <span>CVE: NVD · GitHub Advisories · CIRCL · Ataques: abuse.ch + Spamhaus · Indicadores: Banco Mundial + OWID · Crímenes: police.uk</span>
+  <span>Vuelos: OpenSky · Sismos: USGS · ISS: WhereTheISS · Radar: RainViewer · Satélites: NASA GIBS · Eventos naturales: NASA EONET/FIRMS · Aire/Mar: Open-Meteo · Espacio: NOAA SWPC · GDELT · Clima: Open-Meteo · Cotizaciones: Yahoo Finance</span>
+  <span class="grow" style="flex:1"></span>
+  <span id="lastUpdate"></span>
+</footer>
+
+<script>
+"use strict";
+/* ============ utilidades ============ */
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+async function api(path, opts){
+  const r = await fetch(path, opts);
+  if(!r.ok) throw new Error("HTTP "+r.status);
+  return r.json();
+}
+function timeAgo(iso){
+  if(!iso) return "";
+  const d = new Date(iso), now = Date.now();
+  let s = Math.max(0, (now - d.getTime())/1000);
+  if(s < 90) return "hace "+Math.max(1,Math.round(s))+" s";
+  if(s < 5400) return "hace "+Math.round(s/60)+" min";
+  if(s < 86400) return "hace "+Math.round(s/3600)+" h";
+  return "hace "+Math.round(s/86400)+" días";
+}
+function setPill(cls, txt){ const p=$("#statusPill"); p.className="pill "+cls; p.textContent=txt; }
+
+/* ============ estado ============ */
+let proxyOK = false;
+let newsState = { items: [], all: [], feedFilter: "__all", query: "" };
+let __gfTimer = null; // debounce del fallback GDELT
+let flightsOn = false, radarOn = false, radarLayer = null;
+const FEED_URLS = {
+  "BBC Mundo":"https://feeds.bbci.co.uk/mundo/rss.xml",
+  "Clarín":"https://www.clarin.com/rss/lo-ultimo/",
+  "DW Español":"https://rss.dw.com/xml/rss-sp-all",
+  "France24":"https://www.france24.com/es/rss",
+  "NYT World":"https://rss.nytimes.com/services/xml/rss/nyt/World.xml",
+  "NPR World":"https://feeds.npr.org/1004/rss.xml",
+  "Al Jazeera":"https://www.aljazeera.com/xml/rss/all.xml",
+  "TechCrunch":"https://techcrunch.com/feed/",
+  "The Verge":"https://www.theverge.com/rss/index.xml",
+  "Ars Technica":"https://feeds.arstechnica.com/arstechnica/index",
+  "Hacker News":"https://hnrss.org/frontpage",
+  "Xataka":"https://www.xataka.com/index.xml",
+  "The Hacker News":"https://feeds.feedburner.com/TheHackersNews",
+  "SecurityWeek":"https://securityweek.com/feed",
+  "BleepingComputer":"https://www.bleepingcomputer.com/feed/",
+  "Krebs on Security":"https://krebsonsecurity.com/feed/",
+  "CISA":"https://www.cisa.gov/rss.xml",
+  "NIST":"https://www.nist.gov/news-events/news/rss.xml",
+  "Project Zero":"https://googleprojectzero.blogspot.com/feeds/posts/default",
+  "Schneier":"https://www.schneier.com/feed/atom/",
+  "Naval News":"https://navalnews.com/feed",
+  "Defense News":"https://www.defensenews.com/arc/outboundfeeds/rss",
+  "Aviation Week":"https://aviationweek.com/rss.xml"
+};
+const TECH_KW = ["tech","tecnología","tecnologia","inteligencia artificial"," ia ","chip","semiconductor","apple","microsoft","nvidia","google","alphabet","meta","amazon","tesla","openai","chatgpt","startup","software","bolsa","mercado","nasdaq","s&p","acción","acciones","stock","ipo","earnings","results","revenue","funding","investor"];
+const CYBER_FEEDS = new Set(["The Hacker News","SecurityWeek","BleepingComputer","Krebs on Security","CISA","NIST","Project Zero","Schneier"]);
+const MIL_FEEDS = new Set(["Naval News","Defense News","Aviation Week"]);
+// OpenSky no etiqueta militares: heurística por callsign (prefijos de fuerza aérea/ejército conocidos)
+const MIL_CALL_RE = /^(RCH|RAF\d|NATO|GAF|ITAF|IX\d|DEUAF|SPAF|POLAF|EDR|FOX|ASA|BAL|JAL|NIMBLE|REFOR|TALON|VINT|MIL|AF\d|CFC|USAF|USN|NAVY|MARINE|LUFTWAFF|ARMEE|AERONAUTICA|FORCE)/;
+const stripTags = s => String(s??"").replace(/<[^>]*>/g," ").replace(/\s+/g," ").trim();
+
+/* ============ reloj ============ */
+function tickClock(){
+  const d = new Date();
+  $("#clock").textContent = d.toLocaleString("es-AR",{weekday:"short",day:"2-digit",month:"short",hour:"2-digit",minute:"2-digit",second:"2-digit"});
+}
+setInterval(tickClock,1000); tickClock();
+
+/* ============ noticias ============ */
+function buildChips(){
+  const box = $("#feedChips");
+  const hasGdelt = newsState.all.some(it=>it.feed==="GDELT");
+  const names = [["__all","Todas"],["__tech","💹 Tech/Bolsa"],["__cyber","🛡️ Ciber"],["__mil","🪖 Militar"],
+    ...Object.keys(FEED_URLS).map(n=>[n,n]),
+    ...(hasGdelt ? [["GDELT","🌐 GDELT"]] : [])];
+  box.innerHTML = "";
+  for(const [val,label] of names){
+    const c = document.createElement("button");
+    c.className = "chip" + (val===newsState.feedFilter?" on":"");
+    c.textContent = label;
+    c.onclick = ()=>{ newsState.feedFilter=val; buildChips(); renderNews(); };
+    box.appendChild(c);
+  }
+}
+function normalizeNews(raw){
+  return raw.map(it=>({
+    feed: it.feed, title: (it.title||"").trim(), link: it.link||"#",
+    date: it.date||null, desc: stripTags(it.desc||it.description||"").slice(0,260)
+  })).filter(it=>it.title);
+}
+async function loadNews(){
+  let groups;
+  if(proxyOK){
+    const data = await api("/api/news");
+    groups = data.feeds.flatMap(f=>f.items||[]);
+  }else{
+    const res = await Promise.all(Object.entries(FEED_URLS).map(async ([name,url])=>{
+      try{
+        const j = await api("https://api.rss2json.com/v1/api.json?rss_url="+encodeURIComponent(url));
+        return (j.items||[]).map(it=>({feed:name,title:it.title,link:it.link,date:it.pubDate,desc:it.description}));
+      }catch(e){ return []; }
+    }));
+    groups = res.flat();
+  }
+  // filtro de antigüedad (descarta items >14 días: feeds con fechas rotas, p.ej. HN 2016)
+  const cutoff = new Date(Date.now() - 14*24*3600*1000).toISOString().slice(0,10);
+  groups = groups.filter(it=>!it.date || it.date.slice(0,10) >= cutoff);
+  // dedupe por título + orden por fecha
+  const seen = new Set(), out = [];
+  for(const it of normalizeNews(groups).sort((a,b)=>(b.date||"").localeCompare(a.date||""))){
+    const k = it.title.toLowerCase().replace(/[^a-z0-9áéíóúñ]/g,"").slice(0,70);
+    if(seen.has(k)) continue;
+    seen.add(k); out.push(it);
+  }
+  newsState.all = out; newsState.items = out.slice(0,120);
+  buildChips();
+  renderNews();
+  $("#lastUpdate").textContent = "actualizado "+new Date().toLocaleTimeString("es-AR");
+}
+function renderNews(){
+  const qs = newsState.query.trim().toLowerCase().split("||")
+    .map(s=>s.trim()).filter(Boolean);
+  const list = newsState.all.filter(it=>{
+    const txt = (it.title+" "+it.desc).toLowerCase();
+    const feedOk = newsState.feedFilter==="__all" ||
+      (newsState.feedFilter==="__tech" && TECH_KW.some(k=>txt.includes(k))) ||
+      (newsState.feedFilter==="__cyber" && CYBER_FEEDS.has(it.feed)) ||
+      (newsState.feedFilter==="__mil" && MIL_FEEDS.has(it.feed)) ||
+      it.feed===newsState.feedFilter;
+    return feedOk && (!qs.length || qs.some(s=>txt.includes(s)));
+  }).slice(0,150);
+  const box = $("#newsList");
+  if(!list.length){
+    if(!qs.length){ box.innerHTML = '<div class="empty">sin resultados</div>'; return; }
+    // la cartelera RSS no tiene nada → buscar en GDELT (último término, inglés)
+    clearTimeout(__gfTimer);
+    const qG = qs[qs.length - 1];
+    box.innerHTML = '<div class="empty">Buscando en GDELT…</div>';
+    __gfTimer = setTimeout(async ()=>{
+      const cur = newsState.query.trim().toLowerCase().split("||").map(s=>s.trim()).filter(Boolean);
+      if(cur[cur.length - 1] !== qG) return; // el usuario cambió la búsqueda
+      try{
+        const d = await api("/api/gdeltsearch?q=" + encodeURIComponent(qG));
+        const items = d.items || [];
+        if(cur[cur.length - 1] !== qG) return;
+        if(!items.length){ box.innerHTML = '<div class="empty">sin resultados (cartelera + GDELT)</div>'; return; }
+        box.innerHTML = '<div class="empty">GDELT (últimos 7 días) · '+items.length+' resultados</div>' +
+          items.map(it=>`
+    <article class="news-item">
+      <div class="news-meta"><span class="feed-tag">${esc(it.feed)}</span><span>${esc(timeAgo(it.date))}</span></div>
+      <a class="title" href="${esc(it.link)}" target="_blank" rel="noopener">${esc(it.title)}</a>
+      ${it.desc?`<p>${esc(it.desc)}</p>`:""}
+    </article>`).join("");
+      }catch(e){ box.innerHTML = '<div class="empty">sin resultados</div>'; }
+    }, 700);
+    return;
+  }
+  box.innerHTML = list.map(it=>`
+    <article class="news-item">
+      <div class="news-meta"><span class="feed-tag">${esc(it.feed)}</span><span>${esc(timeAgo(it.date))}</span></div>
+      <a class="title" href="${esc(it.link)}" target="_blank" rel="noopener">${esc(it.title)}</a>
+      ${it.desc?`<p>${esc(it.desc)}</p>`:""}
+    </article>`).join("");
+}
+window.__newsSearch = function(kw, show){
+  // kw admite alternativas separadas por "||" (p.ej. sinónimos de un país)
+  const first = String(kw).split("||")[0].trim();
+  $("#newsSearch").value = show !== undefined ? show : first;
+  newsState.query = kw; newsState.feedFilter="__all";
+  buildChips(); renderNews();
+  $("#newsList").scrollTop = 0;
+};
+$("#newsSearch").addEventListener("input", e=>{ newsState.query=e.target.value; renderNews(); });
+$("#btnNews").onclick = ()=>loadNews().catch(console.error);
+
+/* ---- pestañas ---- */
+let tweetsLoaded=false, cyberLoaded=false, worldLoaded=false;
+function showTab(t){
+  document.querySelectorAll("#newsTabs .tab").forEach(b=>b.classList.toggle("on", b.dataset.tab===t));
+  $("#newsTools").style.display  = t==="news"   ? "flex"  : "none";
+  $("#newsList").style.display   = t==="news"   ? "block" : "none";
+  $("#tweetsPane").style.display = t==="tweets" ? "block" : "none";
+  $("#cyberPane").style.display  = t==="cyber"  ? "block" : "none";
+  $("#worldPane").style.display  = t==="world"  ? "block" : "none";
+  if(t==="tweets" && !tweetsLoaded) loadTweets();
+  if(t==="cyber"  && !cyberLoaded){ cyberLoaded=true; loadCyber(); }
+  if(t==="world"  && !worldLoaded){ worldLoaded=true; loadWorld(); }
+}
+
+/* ---- Ciber: CVEs ---- */
+async function loadCyber(){
+  const box = $("#cveList");
+  if(!proxyOK){ box.innerHTML='<div class="empty">Ejecutá <b>python3 serve.py</b> para ver CVEs.</div>'; return; }
+  try{
+    const data = await api("/api/cves");
+    if(!Array.isArray(data) || !data.length){ box.innerHTML='<div class="empty">sin CVEs disponibles</div>'; return; }
+    box.innerHTML = data.map(c=>{
+      const s = c.score;
+      const cls = s==null ? "lo" : s>=7 ? "hi" : s>=4 ? "md" : "lo";
+      return `<div class="cve-item">
+        <div class="cve-head">
+          <a class="cve-id" href="${esc(c.url||"#")}" target="_blank" rel="noopener">${esc(c.id||"?")}</a>
+          ${s!=null?`<span class="cve-score ${cls}">${Number(s).toFixed(1)}</span>`:""}
+          <span class="cve-date">${esc(c.published||"")}</span>
+        </div>
+        <p>${esc(c.desc||"")}</p>
+      </div>`;
+    }).join("");
+  }catch(e){ box.innerHTML='<div class="empty">error cargando CVEs</div>'; }
+}
+$("#btnCyber").onclick = ()=>loadCyber();
+
+/* ---- Mundo: indicadores globales + crímenes ---- */
+function fmtBig(v){
+  if(v==null) return "—";
+  const a=Math.abs(v);
+  if(a>=1e9) return (v/1e9).toFixed(1)+" mil M";
+  if(a>=1e6) return (v/1e6).toFixed(1)+" M";
+  if(a>=1e3) return (v/1e3).toFixed(1)+" k";
+  return String(Math.round(v));
+}
+async function loadWorld(){
+  const box = $("#worldStats"), cbox = $("#crimeBox");
+  box.innerHTML='<div class="empty">cargando…</div>'; cbox.innerHTML='<div class="empty">cargando…</div>';
+  if(!proxyOK){ box.innerHTML='<div class="empty">Ejecutá <b>python3 serve.py</b>.</div>'; return; }
+  try{
+    const d = await api("/api/global");
+    const cards = [];
+    if(d.population)       cards.push(["Población mundial", fmtBig(d.population.value), d.population.year]);
+    if(d.life_expectancy)  cards.push(["Esperanza de vida", d.life_expectancy.value+" años", d.life_expectancy.year]);
+    if(d.co2)              cards.push(["CO₂ emitido/año", fmtBig(d.co2.value)+" t", d.co2.year]);
+    if(d.deaths)           cards.push(["Muertes/año", fmtBig(d.deaths.value), d.deaths.year]);
+    box.innerHTML = cards.length ? `<div class="stat-grid">${cards.map(c=>`
+      <div class="stat-card"><div class="k">${esc(c[0])}</div><div class="v">${esc(c[1])}</div><div class="y">${esc(c[2]||"")}</div></div>`).join("")}</div>`
+      : '<div class="empty">sin datos</div>';
+  }catch(e){ box.innerHTML='<div class="empty">error cargando indicadores</div>'; }
+  try{
+    const c = await api("/api/crime");
+    if(c.error){ cbox.innerHTML='<div class="empty">sin datos de crímenes</div>'; return; }
+    cbox.innerHTML = `<div class="crime-row" style="color:var(--muted)"><span>Total ${esc(c.month)} · Londres</span><b>${c.total}</b></div>` +
+      (c.categories||[]).map(x=>`<div class="crime-row"><span>${esc(x.name)}</span><b>${x.count}</b></div>`).join("");
+  }catch(e){ cbox.innerHTML='<div class="empty">error</div>'; }
+  loadSpace(); loadMarine(); loadMilSpend();
+}
+
+/* ---- clima espacial (NOAA) ---- */
+async function loadSpace(){
+  const box = $("#spaceBox");
+  if(!proxyOK){ box.innerHTML='<div class="empty">Ejecutá <b>python3 serve.py</b>.</div>'; return; }
+  try{
+    const d = await api("/api/space");
+    let html = "";
+    const scales = Object.values(d.scales||{}).filter(s=>s.stamp);
+    if(scales.length){
+      const today = new Date().toISOString().slice(0,10);
+      const cand = scales.slice().sort((a,b)=>{
+        const ta=(a.stamp||"").startsWith(today)?0:1, tb=(b.stamp||"").startsWith(today)?0:1;
+        return ta-tb || (b.stamp||"").localeCompare(a.stamp||"");
+      });
+      const s = cand.find(x=>["Radio","Radiación solar","Geomagnética"].some(k=>x[k]&&x[k].scale!=null)) || cand[0];
+      html += `<div class="stat-grid">` +
+        ["Radio","Radiación solar","Geomagnética"].map(k=>{
+          const v = s[k]||{};
+          return `<div class="stat-card"><div class="k">${k}</div><div class="v">${esc(String(v.scale??"—"))}</div><div class="y">${esc(v.text||"")}</div></div>`;
+        }).join("") + `</div><div class="note" style="margin:4px 0">${esc(s.stamp||"")} UTC</div>`;
+    }
+    const al = (d.alerts||[]).slice(0,8);
+    html += al.map(a=>`<div class="cve-item">
+      <div class="cve-head"><span class="cve-id" style="cursor:default">${esc(a.product)}</span>
+      <span class="cve-date">${esc(a.time)}</span></div>
+      <p>${esc((a.message||"").replace(/\s+/g," ").slice(0,220))}</p>
+    </div>`).join("") || '<div class="empty">sin alertas activas</div>';
+    box.innerHTML = html;
+  }catch(e){ box.innerHTML='<div class="empty">error cargando clima espacial</div>'; }
+}
+
+/* ---- estado del mar (puertos) ---- */
+async function loadMarine(){
+  const box = $("#marineBox");
+  if(!proxyOK){ box.innerHTML='<div class="empty">Ejecutá <b>python3 serve.py</b>.</div>'; return; }
+  try{
+    const d = await api("/api/marine");
+    box.innerHTML = (d||[]).filter(x=>!x.error && x.wave!=null).map(x=>{
+      const dir = x.dir!=null ? Math.round(x.dir) : null;
+      const arrow = dir!=null ? `<span style="display:inline-block;transform:rotate(${dir+180}deg)">⬆</span>` : "";
+      return `<div class="crime-row"><span>${esc(x.name)}</span><b>${Number(x.wave).toFixed(1)} m ${arrow}${dir!=null?" "+dir+"°":""}${x.period!=null?" · "+Number(x.period).toFixed(0)+"s":""}</b></div>`;
+    }).join("") || '<div class="empty">sin datos</div>';
+  }catch(e){ box.innerHTML='<div class="empty">error</div>'; }
+}
+$("#btnWorld").onclick = ()=>loadWorld();
+
+/* ---- gasto militar (Banco Mundial) ---- */
+async function loadMilSpend(){
+  const box = $("#milSpendBox");
+  if(!proxyOK){ box.innerHTML='<div class="empty">Ejecutá <b>python3 serve.py</b>.</div>'; return; }
+  try{
+    const rows = await api("/api/milspend");
+    if(!Array.isArray(rows)||!rows.length){ box.innerHTML='<div class="empty">sin datos</div>'; return; }
+    box.innerHTML = rows.map(r=>`<div class="crime-row"><span>${esc(r.name)} <span class="note">${esc(r.year||"")}</span></span><b>$${fmtBig(r.usd)}${r.pct!=null?" · "+Number(r.pct).toFixed(1)+"% PIB":""}</b></div>`).join("");
+  }catch(e){ box.innerHTML='<div class="empty">error</div>'; }
+}
+function loadTweets(){
+  if(tweetsLoaded) return;
+  tweetsLoaded = true;
+  renderBsky();
+  const pane = document.getElementById("tweetsWidgets");
+  const users = ["elonmusk","sama","paulg"];
+  let i = 0;
+  const next = ()=>{
+    if(i >= users.length) return;
+    const a = document.createElement("a");
+    a.className = "twitter-timeline";
+    a.dataset.theme = "dark";
+    a.dataset.height = "440";
+    a.href = "https://x.com/" + users[i];
+    a.textContent = "Tweets de @" + users[i];
+    pane.appendChild(a);
+    if(window.twttr && window.twttr.widgets) window.twttr.widgets.load(pane);
+    i++;
+    setTimeout(next, 700);
+  };
+  const s = document.createElement("script");
+  s.async = true; s.charset = "utf-8";
+  s.src = "https://platform.twitter.com/widgets.js";
+  document.body.appendChild(s);
+  next();
+}
+document.querySelectorAll("#newsTabs .tab").forEach(b=>{ b.onclick=()=>showTab(b.dataset.tab); });
+
+/* ---- Bluesky (siempre funciona, a diferencia de los widgets de X) ---- */
+const BSKY_HANDLES = ["techcrunch.com","linusmediagroup.com","arstechnica.com"];
+async function renderBsky(){
+  const box = $("#bskyList");
+  try{
+    let data;
+    if(proxyOK){
+      data = await api("/api/bsky");
+    }else{
+      data = await Promise.all(BSKY_HANDLES.map(async h=>{
+        try{
+          const j = await api("https://api.bsky.app/xrpc/app.bsky.feed.getAuthorFeed?actor="+encodeURIComponent(h)+"&limit=8");
+          return {handle:h, posts:(j.feed||[]).map(p=>{
+            const r=p.post||{}, rec=r.record||{};
+            return {text:(rec.text||"").slice(0,400), created:rec.createdAt||"",
+                    likes:r.likeCount||0, reposts:r.repostCount||0,
+                    rkey:(r.uri||"").split("/").pop()};
+          }).filter(p=>p.text)};
+        }catch(e){ return {handle:h, posts:[]}; }
+      }));
+    }
+    box.innerHTML = data.map(g=>`
+      <div class="bsky-account">
+        <div class="acc">@${esc(g.handle)}</div>
+        ${(g.posts||[]).map(p=>`
+          <div class="bsky-post">${esc(p.text)}
+            <div class="bsky-meta">❤️ ${p.likes} · 🔁 ${p.reposts} · ${esc(timeAgo(p.created))}
+              · <a href="https://bsky.app/profile/${esc(g.handle)}/post/${esc(p.rkey)}" target="_blank" rel="noopener">ver en Bluesky</a>
+            </div>
+          </div>`).join("") || '<div class="empty">sin posts</div>'}
+      </div>`).join("");
+  }catch(e){ box.innerHTML = '<div class="empty">error cargando Bluesky</div>'; }
+}
+$("#btnBsky").onclick = ()=>renderBsky();
+
+/* ============ cotizaciones ============ */
+function fmtNum(v){
+  if(v==null||isNaN(v)) return "—";
+  return v>=1000 ? v.toLocaleString("es-AR",{maximumFractionDigits:0})
+                : v.toLocaleString("es-AR",{maximumFractionDigits:v<10?4:2});
+}
+function sparkline(cv, closes, up){
+  const dpr = window.devicePixelRatio||1;
+  const w = cv.clientWidth||84, h = cv.clientHeight||24;
+  cv.width=w*dpr; cv.height=h*dpr;
+  const ctx = cv.getContext("2d"); ctx.scale(dpr,dpr);
+  if(!closes||closes.length<2) return;
+  const min=Math.min(...closes), max=Math.max(...closes), span=(max-min)||1;
+  ctx.beginPath();
+  closes.forEach((v,i)=>{
+    const x=1+i/(closes.length-1)*(w-2), y=h-2-((v-min)/span)*(h-4);
+    i?ctx.lineTo(x,y):ctx.moveTo(x,y);
+  });
+  ctx.strokeStyle = up?"#34d399":"#f87171"; ctx.lineWidth=1.4; ctx.stroke();
+}
+async function loadQuotes(){
+  let data;
+  if(proxyOK){
+    data = await api("/api/quotes");
+  }else{
+    $("#quoteList").innerHTML = '<div class="empty">Ejecutá <b>python3 serve.py</b> para ver cotizaciones en vivo.</div>';
+    return;
+  }
+  const rows = data.filter(d=>!d.error && d.price!=null);
+  // ticker
+  const track = $("#tickerTrack");
+  const mk = d=>{
+    const ch = d.prev? ((d.price-d.prev)/d.prev*100):0;
+    const cls = ch>0.05?"up":ch<-0.05?"down":"flat";
+    const arrow = ch>0.05?"▲":ch<-0.05?"▼":"•";
+    return `<span class="tick-item"><b>${esc(d.symbol)}</b><span>${fmtNum(d.price)}</span><span class="${cls}">${arrow}${Math.abs(ch).toFixed(2)}%</span></span>`;
+  };
+  const html = rows.map(mk).join("");
+  track.innerHTML = html+html;
+  // watchlist
+  const box = $("#quoteList");
+  if(!rows.length){ box.innerHTML='<div class="empty">sin datos</div>'; return; }
+  box.innerHTML = rows.map(d=>{
+    const ch = d.prev? ((d.price-d.prev)/d.prev*100):0;
+    const up = ch>=0;
+    const ysym = encodeURIComponent(d.symbol.replace("^",""));
+    return `<div class="q-row">
+      <div class="q-sym">${esc(d.symbol)}<small>${esc(d.name||d.exchange||"")}</small></div>
+      <canvas class="spark" data-i="${esc(d.symbol)}"></canvas>
+      <div><div class="q-price">${esc(d.currency==="USD"?"$":"")}${fmtNum(d.price)}</div>
+      <div class="q-chg ${up?"up":"down"}">${up?"+":""}${ch.toFixed(2)}%</div></div>
+    </div>`;
+  }).join("");
+  rows.forEach((d,i)=>{
+    const cv = box.querySelectorAll("canvas.spark")[i];
+    if(cv) sparkline(cv, d.closes, d.prev? d.price>=d.prev : true);
+  });
+}
+$("#btnQuotes").onclick = ()=>loadQuotes().catch(console.error);
+
+/* ============ mapa ============ */
+const CONFLICTS = [
+  {n:"Ucrania–Rusia",t:"guerra",lat:48.5,lon:31.5,kw:"ucrania",d:"Guerra rusoucraniana: frente en el este, ataques con drones y misiles sobre ciudades y energía."},
+  {n:"Franja de Gaza",t:"guerra",lat:31.5,lon:34.47,kw:"gaza",d:"Conflicto Israel–Gaza y riesgo de escalada regional (Líbano, Siria, Mar Rojo)."},
+  {n:"Sudán",t:"guerra",lat:15.6,lon:30.2,kw:"sudán",d:"Guerra civil entre el ejército y las Fuerzas de Rapid Support; la mayor crisis de desplazados del mundo."},
+  {n:"Myanmar",t:"guerra",lat:19.8,lon:96.15,kw:"myanmar",d:"Guerra civil contra la junta militar; ofensivas de las resistencias étnicas."},
+  {n:"Yemen / Mar Rojo",t:"guerra",lat:14.5,lon:44.0,kw:"emen",d:"Conflicto interno y ataques en el Mar Rojo que afectan el comercio mundial."},
+  {n:"RD Congo (este)",t:"guerra",lat:-1.7,lon:29.2,kw:"congo",d:"M23 y otros grupos armados; millones de desplazados en las provincias de Kivu."},
+  {n:"Siria",t:"político",lat:34.8,lon:38.9,kw:"siria",d:"Transición frágil tras la guerra, fragmentación territorial e influencia extranjera."},
+  {n:"Sahel",t:"político",lat:14.0,lon:0.5,kw:"sahel",d:"Mali, Burkina Faso y Níger: expansión yihadista, crisis humanitaria y cambios de gobierno."},
+  {n:"Haití",t:"político",lat:18.55,lon:-72.33,kw:"haití",d:"Violencia de bandas en Puerto Príncipe y crisis institucional."},
+  {n:"Venezuela",t:"político",lat:8.0,lon:-66.0,kw:"venezuela",d:"Crisis política e institucional, con efectos migratorios en toda la región."},
+  {n:"Colombia",t:"político",lat:4.0,lon:-72.5,kw:"colombia",d:"Disidencias, narcotráfico y tensiones en las fronteras."},
+  {n:"Etiopía",t:"guerra",lat:9.6,lon:39.7,kw:"etiópía",d:"Conflictos internos (Amhara, Oromía) y tensiones regionales."},
+  {n:"Cachemira",t:"político",lat:34.1,lon:74.8,kw:"cachemira",d:"Tensión crónica India–Pakistán en la frontera de Cachemira."},
+  {n:"Península de Corea",t:"político",lat:38.5,lon:126.0,kw:"corea",d:"Programa nuclear norcoreño y militarización de la península."},
+  {n:"Monzón del sur de Asia",t:"desastre",lat:23.8,lon:90.4,kw:"inundaciones",d:"Inundaciones estacionales en Bangladesh/India; ciclones en el océano Índico."},
+  {n:"Incendios oeste de EE.UU.",t:"desastre",lat:42.0,lon:-120.0,kw:"incendios",d:"Fuegos forestales y humo que afectan vastas regiones de EE.UU. y Canadá."},
+  {n:"Anillo de Fuego",t:"desastre",lat:13.5,lon:123.0,kw:"volcán",d:"Filipinas e Indonesia: volcanes activos y sismos frecuentes."}
+];
+const TYPE_COLOR = {guerra:"#ef4444", "político":"#f59e0b", desastre:"#a78bfa"};
+/* país (nombre GDELT, inglés) → términos de búsqueda en los feeds (español +
+   variantes); separador "||" = alternativas. Sin entrada → se usa el nombre. */
+const HOTSPOT_KW = {
+  "united states":"estados unidos||ee. uu.||ee.uu.||eeuu||united states",
+  "united kingdom":"reino unido||británico||británica||united kingdom",
+  "russia":"rusia","ukraine":"ucrania","china":"china","india":"india",
+  "israel":"israel","iran":"irán||iran","iraq":"irak","syria":"siria",
+  "sudan":"sudán||sudan","south sudan":"sudán del sur","libya":"libia",
+  "egypt":"egipto","yemen":"yemen||emen","saudi arabia":"arabia saudita",
+  "qatar":"qatar||catar","kuwait":"kuwait","oman":"omán||oman",
+  "bahrain":"barein||bahréin","jordan":"jordania","lebanon":"líbano||libano",
+  "palestine":"gaza||palestina","turkey":"turquía||turquia",
+  "myanmar":"myanmar||birmania","afghanistan":"afganistán||afganistan",
+  "pakistan":"pakistán||pakistan","bangladesh":"bangladesh",
+  "north korea":"corea del norte","south korea":"corea del sur",
+  "philippines":"filipinas","thailand":"tailandia","vietnam":"vietnam",
+  "indonesia":"indonesia","malaysia":"malasia","singapore":"singapur",
+  "mexico":"méxico||mexico","cuba":"cuba","venezuela":"venezuela",
+  "colombia":"colombia","peru":"perú||peru","ecuador":"ecuador",
+  "bolivia":"bolivia","brazil":"brasil","argentina":"argentina",
+  "chile":"chile","paraguay":"paraguay","uruguay":"uruguay",
+  "guatemala":"guatemala","honduras":"honduras","el salvador":"el salvador",
+  "nicaragua":"nicaragua","panama":"panamá||panama","costa rica":"costa rica",
+  "haiti":"haití||haiti","dominican republic":"república dominicana||republica dominicana",
+  "jamaica":"jamaica","trinidad and tobago":"trinidad",
+  "nigeria":"nigeria","ghana":"ghana","senegal":"senegal","guinea":"guinea",
+  "ivory coast":"costa de marfil","ethiopia":"etiopía||etiopia",
+  "somalia":"somalia","kenya":"kenia","uganda":"uganda","rwanda":"ruanda",
+  "burundi":"burundi","chad":"chad","mali":"mali","niger":"níger||niger",
+  "burkina faso":"burkina","cameroon":"camerún||camerun",
+  "central african republic":"república centroafricana","congo":"congo",
+  "democratic republic of the congo":"congo","republic of the congo":"congo",
+  "south africa":"sudáfrica||sudfrica","mozambique":"mozambique",
+  "zimbabwe":"zimbabue","zambia":"zambia","angola":"angola",
+  "tanzania":"tanzania","madagascar":"madagascar","namibia":"namibia",
+  "botswana":"botswana","malawi":"malawi","eritrea":"eritrea",
+  "morocco":"maruecos","algeria":"argelia","tunisia":"túnez||tunez",
+  "france":"francia","germany":"alemania","italy":"italia","spain":"españa||espana",
+  "portugal":"portugal","poland":"polonia","greece":"grecia","sweden":"suecia",
+  "norway":"noruega","finland":"finlandia","denmark":"dinamarca",
+  "ireland":"irlanda","netherlands":"países bajos||paises bajos",
+  "belgium":"bélgica||belgica","switzerland":"suiza","austria":"austria",
+  "hungary":"hungría||hungria","romania":"rumanía||rumania","bulgaria":"bulgaria",
+  "serbia":"serbia","croatia":"croacia","bosnia":"bosnia","kosovo":"kosovo",
+  "slovakia":"eslovaquia","slovenia":"eslovenia","moldova":"moldavia",
+  "estonia":"estonia","latvia":"letonia","lithuania":"lituania",
+  "belarus":"bielorrusia","georgia":"georgia","armenia":"armenia",
+  "azerbaijan":"azerbayyán||azerbaiyan","kazakhstan":"kazajkistán||kazajkistan",
+  "uzbekistan":"uzbekistán","japan":"japón||japon","australia":"australia",
+  "new zealand":"nueva zelanda","papua new guinea":"papúa","fiji":"fiji",
+  "taiwan":"taiwán||taiwan","nepal":"nepal","sri lanka":"sri lanka",
+};
+
+const TYPE_LABEL = {guerra:"conflicto armado", "político":"crisis político/social", desastre:"desastre natural"};
+
+// La key de CARTO NO va al repo: se lee de config.json (gitignoreado).
+// Plantilla: config.example.json → copiá a config.json y pegá tu key.
+let CARTO_KEY = "";
+const map = L.map("map",{worldCopyJump:true,minZoom:2}).setView([20,10],2);
+const CARTO_URL = "https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png";
+const basemap = L.tileLayer(CARTO_URL,{
+  subdomains:"abcd", maxZoom:19,
+  attribution:"&copy; OpenStreetMap &copy; CARTO"
+}).addTo(map);
+fetch("config.json").then(r=>r.ok?r.json():null).then(cfg=>{
+  if(cfg && cfg.cartoKey){
+    CARTO_KEY = cfg.cartoKey;
+    basemap.setUrl(CARTO_URL+"?key="+encodeURIComponent(CARTO_KEY));
+  }
+}).catch(()=>{});
+
+const conflictLayer = L.layerGroup().addTo(map);
+function renderStaticConflicts(){
+  conflictLayer.clearLayers();
+  for(const c of CONFLICTS){
+    L.circleMarker([c.lat,c.lon],{
+      radius:9, color:TYPE_COLOR[c.t], weight:2, fillColor:TYPE_COLOR[c.t], fillOpacity:.35
+    }).addTo(conflictLayer).bindPopup(
+      `<div class="conf-title">${esc(c.n)}</div>
+       <div class="conf-type">${esc(TYPE_LABEL[c.t])}</div>
+       <div style="margin-top:5px">${esc(c.d)}</div>
+       <button class="popup-btn" onclick="__newsSearch('${esc(c.kw)}')">📰 Ver noticias${esc(c.kw==="corea"?" de Corea":" sobre "+esc(c.kw))}</button>`
+    );
+  }
+  $("#conflictCount").textContent = "("+CONFLICTS.length+" fijos)";
+}
+renderStaticConflicts();
+
+/* focos 100% dinámicos: eventos GDELT 48h colocados en el lugar real del evento */
+async function loadHotspots(){
+  if(!proxyOK) return; // se quedan los fijos
+  try{
+    const d = await api("/api/hotspots");
+    const list = d.hotspots||[];
+    if(!list.length) return; // sin dato todavía → fijos
+    conflictLayer.clearLayers();
+    for(const h of list){
+      const r = Math.min(24, 7+Math.sqrt(h.count)*1.6);
+      // términos en español (mapa) + nombre inglés como alternativa final
+      const base = HOTSPOT_KW[h.country.toLowerCase()];
+      const kw = base ? base+"||"+h.country.toLowerCase() : h.country.toLowerCase();
+      const show = h.country==="United States" ? "EE. UU." : h.country;
+      L.circleMarker([h.lat,h.lon],{
+        radius:r, color:"#ef4444", weight:2, fillColor:"#ef4444", fillOpacity:.35
+      }).addTo(conflictLayer).bindPopup(
+        `<div class="conf-title">🔥 ${esc(h.country)}</div>
+         <div class="conf-type">${h.count} eventos de conflicto (48h · GDELT)</div>
+         ${h.sample.map(s=>`<div style="margin-top:4px">• <a href="${esc(s.link)}" target="_blank" rel="noopener">${esc(s.title)}</a></div>`).join("")}
+         <button class="popup-btn" onclick="__newsSearch('${esc(kw)}', '${esc(show)}')">📰 Ver noticias de ${esc(h.country)}</button>`
+      );
+    }
+    $("#conflictCount").textContent = "("+list.length+" lugares · GDELT 48h)";
+  }catch(e){ /* fallback: fijos */ }
+}
+
+/* ---- aviones ---- */
+const PLANE_SVG = `<svg width="18" height="18" viewBox="0 0 24 24" fill="#7dd3fc" transform="rotate(0)"><path d="M21 16v-2l-8-5V3.5c0-.83-.67-1.5-1.5-1.5S10 2.67 10 3.5V9l-8 5v2l8-2.5V19l-2 1.5V22l3.5-1 3.5 1v-1.5L13 19v-5.5l8 2.5z"/></svg>`;
+const PLANE_SVG_MIL = PLANE_SVG.replace("#7dd3fc", "#f59e0b");
+const flightLayer = L.layerGroup();
+let flightTimer = null;
+async function loadFlights(){
+  if(!flightsOn) return;
+  if(!proxyOK){ $("#flightCount").textContent="(requiere serve.py)"; return; }
+  const b = map.getBounds();
+  try{
+    const url = `/api/flights?lamin=${b.getSouth()}&lamax=${b.getNorth()}&lonmin=${b.getWest()}&lonmax=${b.getEast()}`;
+    const data = await api(url);
+    flightLayer.clearLayers();
+    let states = data.states||[];
+    if($("#milFlightsOnly").checked) states = states.filter(s=>MIL_CALL_RE.test(s.c||""));
+    if(states.length>900) states = states.filter((_,i)=>i%2===0);
+    for(const s of states){
+      const mil = MIL_CALL_RE.test(s.c||"");
+      const m = L.marker([s.lat,s.lon],{
+        icon: L.divIcon({className:"", iconSize:[18,18], iconAnchor:[9,9],
+          html:`<div class="plane" style="transform:rotate(${s.trk}deg)">${mil?PLANE_SVG_MIL:PLANE_SVG}</div>`}),
+        interactive:true
+      });
+      m.bindPopup(`<b>${mil?"🎖️ ":""}${esc(s.c)}</b> · ${esc(s.k)}<br>Altitud: ${fmtNum(Math.round(s.alt))} m · Vel: ${fmtNum(Math.round(s.vel*3.6))} km/h<br>${s.g?"🛬 en tierra":"✈️ en vuelo"} · Rumbo ${Math.round(s.trk)}°`);
+      m.addTo(flightLayer);
+    }
+    if(!states.length && data.error){ $("#flightCount").textContent="(OpenSky saturado · reintento automático)"; return; }
+    $("#flightCount").textContent = "("+(data.total??states.length)+" en vista)";
+  }catch(e){ $("#flightCount").textContent="(error de red · reintento automático)"; }
+}
+function scheduleFlights(){
+  clearTimeout(flightTimer);
+  flightTimer = setTimeout(loadFlights, 1200);
+}
+map.on("moveend", scheduleFlights);
+$("#lyFlights").onchange = e=>{
+  flightsOn = e.target.checked;
+  if(flightsOn){ map.addLayer(flightLayer); loadFlights(); }
+  else { map.removeLayer(flightLayer); flightLayer.clearLayers(); $("#flightCount").textContent=""; }
+};
+$("#milFlightsOnly").onchange = ()=>{ if(flightsOn) loadFlights(); };
+
+/* ---- radar de tormentas ---- */
+async function loadRadar(){
+  try{
+    const rv = proxyOK ? await api("/api/radar")
+                       : await api("https://api.rainviewer.com/public/weather-maps.json");
+    const past = rv.radar.past;
+    const last = past[past.length-1];
+    const url = `https://tilecache.rainviewer.com${last.path}/256/{z}/{x}/{y}/2/1_1.png`;
+    if(radarLayer) map.removeLayer(radarLayer);
+    radarLayer = L.tileLayer(url,{opacity:.55, attribution:"Radar © RainViewer", maxZoom:19}).addTo(map);
+    $("#radarTime").textContent = "("+new Date(last.time*1000).toLocaleTimeString("es-AR",{hour:"2-digit",minute:"2-digit"})+")";
+  }catch(e){ $("#radarTime").textContent="(error)"; }
+}
+$("#lyRadar").onchange = e=>{
+  radarOn = e.target.checked;
+  if(radarOn) loadRadar();
+  else if(radarLayer){ map.removeLayer(radarLayer); radarLayer=null; $("#radarTime").textContent=""; }
+};
+
+/* ---- satélites NASA GIBS (gratis, sin key) ---- */
+let goesLayers = [], viirsLayer = null;
+const goesBucket = ()=>Math.floor(Date.now()/9e5); /* rota cada 15 min */
+/* Geoostacionarios: cada uno cubre un óvalo distinto; los 3 juntos cubren
+   casi todo el globo. Fuera de cobertura GIBS entrega PNG transparente. */
+const GOES_SATS = [
+  ["GOES-East_ABI", "NOAA GOES-19 · Américas"],
+  ["GOES-West_ABI", "NOAA GOES-18 · Pacífico/Alaska"],
+  ["Himawari_AHI",  "JMA Himawari-9 · Asia/Oceanía"],
+];
+function loadGoes(){
+  goesLayers.forEach(l=>map.removeLayer(l)); goesLayers = [];
+  GOES_SATS.forEach(sat=>{
+    goesLayers.push(L.tileLayer(
+      "https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/"+sat[0]+"_Band13_Clean_Infrared/default/default/GoogleMapsCompatible_Level6/{z}/{y}/{x}.png?t="+goesBucket(),
+      {opacity:.55, maxNativeZoom:6, maxZoom:14, attribution:"IR: NASA GIBS / "+sat[1]}).addTo(map));
+  });
+  $("#goesInfo").textContent = "(3 satélites · en vivo)";
+}
+function loadViirs(){
+  if(viirsLayer) map.removeLayer(viirsLayer);
+  const d = new Date(Date.now()-864e5).toISOString().slice(0,10); /* ayer: pasadas diurnas completas */
+  viirsLayer = L.tileLayer(
+    "https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/VIIRS_NOAA21_CorrectedReflectance_TrueColor/default/"+d+"/GoogleMapsCompatible_Level9/{z}/{y}/{x}.png",
+    {opacity:.9, maxNativeZoom:9, maxZoom:14, attribution:"Imagen: NASA GIBS / VIIRS NOAA-21"}).addTo(map);
+  $("#viirsInfo").textContent = "("+d.slice(8,10)+"/"+d.slice(5,7)+")";
+}
+$("#lyGoes").onchange = e=>{
+  if(e.target.checked) loadGoes();
+  else { goesLayers.forEach(l=>map.removeLayer(l)); goesLayers=[]; $("#goesInfo").textContent=""; }
+};
+$("#lyViirs").onchange = e=>{
+  if(e.target.checked) loadViirs();
+  else if(viirsLayer){ map.removeLayer(viirsLayer); viirsLayer=null; $("#viirsInfo").textContent=""; }
+};
+
+/* ---- sismos (USGS) ---- */
+const quakeLayer = L.layerGroup();
+async function loadQuakes(){
+  if(!proxyOK){ $("#quakeCount").textContent="(requiere serve.py)"; return; }
+  try{
+    const data = await api("/api/quakes");
+    quakeLayer.clearLayers();
+    const qs = data.quakes||[];
+    for(const q of qs){
+      if(q.mag==null) continue;
+      const col = q.mag>=6 ? "#ef4444" : q.mag>=4.5 ? "#f59e0b" : "#38bdf8";
+      L.circleMarker([q.lat,q.lon],{
+        radius:3+q.mag*1.7, color:col, weight:1, fillColor:col, fillOpacity:.5
+      }).addTo(quakeLayer).bindPopup(
+        `<b>M ${q.mag}</b> — ${esc(q.place)}<br>Profundidad: ${q.depth} km · ${esc(timeAgo(q.time))}` +
+        `${q.tsunami?" · 🌊 posible tsunami":""}<br><a href="${esc(q.url)}" target="_blank" rel="noopener">detalle en USGS ↗</a>`);
+    }
+    $("#quakeCount").textContent = "("+qs.length+" sismos M2.5+ · 24h)";
+  }catch(e){ $("#quakeCount").textContent="(error)"; }
+}
+$("#lyQuakes").onchange = e=>{
+  if(e.target.checked){ map.addLayer(quakeLayer); loadQuakes(); }
+  else map.removeLayer(quakeLayer);
+};
+setInterval(()=>{ if($("#lyQuakes").checked) loadQuakes(); }, 10*60*1000);
+
+/* ---- ISS ---- */
+const issLayer = L.layerGroup();
+let issTimer = null, issMarker = null;
+async function loadIss(){
+  if(!proxyOK) return;
+  try{
+    const d = await api("/api/iss");
+    if(d.error) throw new Error(d.error);
+    if(!issMarker){
+      issMarker = L.marker([d.lat,d.lon],{icon:L.divIcon({
+        className:"", iconSize:[26,26], iconAnchor:[13,13],
+        html:'<div style="font-size:21px;filter:drop-shadow(0 1px 3px #000)">🛰️</div>'})});
+      issLayer.addLayer(issMarker);
+    }
+    issMarker.setLatLng([d.lat,d.lon]);
+    issMarker.bindPopup(`<b>🛰️ Estación espacial ISS</b><br>Altitud: ${fmtNum(d.alt)} km · ` +
+      `Velocidad: ${fmtNum(d.vel)} km/h<br>${d.visibility==="eclipsed"?"🌑 en sombra terrestre":"☀️ iluminada por el Sol"}`);
+  }catch(e){ /* reintenta en el próximo tick */ }
+}
+$("#lyIss").onchange = e=>{
+  if(e.target.checked){
+    map.addLayer(issLayer); loadIss();
+    issTimer = setInterval(loadIss, 10000);
+  }else{
+    map.removeLayer(issLayer); clearInterval(issTimer);
+    if(issMarker){ issLayer.removeLayer(issMarker); issMarker=null; }
+  }
+};
+
+/* ---- ataques cibernéticos (mapa) ---- */
+const attackLayer = L.layerGroup();
+const ATTACK_COLOR = {"Feodo C2":"#f87171","Spamhaus DROP":"#f59e0b","ThreatFox":"#a78bfa","SSLBL":"#38bdf8"};
+async function loadAttacks(){
+  if(!proxyOK) return;
+  try{
+    const data = await api("/api/attacks");
+    attackLayer.clearLayers();
+    const list = Array.isArray(data) ? data : [];
+    for(const a of list){
+      if(a.lat==null) continue;
+      const col = ATTACK_COLOR[a.src] || "#7dd3fc";
+      L.circleMarker([a.lat,a.lon],{radius:4,color:col,weight:1,fillColor:col,fillOpacity:.55})
+        .addTo(attackLayer).bindPopup(
+          `<b>🦠 ${esc(a.ip)}</b><br>Fuente: ${esc(a.src)}${a.extra?" · "+esc(a.extra):""}` +
+          `${a.country?"<br>País: "+esc(a.country):""}${a.org?"<br>Org: "+esc(a.org):""}`);
+    }
+    $("#attackCount").textContent = "("+list.length+")";
+  }catch(e){ $("#attackCount").textContent="(error)"; }
+}
+$("#lyAttacks").onchange = e=>{
+  if(e.target.checked){ map.addLayer(attackLayer); loadAttacks(); }
+  else map.removeLayer(attackLayer);
+};
+setInterval(()=>{ if($("#lyAttacks").checked) loadAttacks(); }, 15*60*1000);
+
+/* ---- bases militares (OpenStreetMap/Overpass) ---- */
+const baseLayer = L.layerGroup();
+let baseTimer = null;
+async function loadBases(){
+  if(!proxyOK){ $("#baseCount").textContent="(requiere serve.py)"; return; }
+  const b = map.getBounds();
+  try{
+    const d = await api(`/api/bases?s=${b.getSouth()}&w=${b.getWest()}&n=${b.getNorth()}&e=${b.getEast()}`);
+    baseLayer.clearLayers();
+    const list = d.bases||[];
+    for(const x of list){
+      L.marker([x.lat,x.lon],{icon:L.divIcon({className:"", iconSize:[20,20], iconAnchor:[10,10],
+        html:'<div style="font-size:16px;filter:drop-shadow(0 1px 2px #000)">🎖️</div>'})})
+        .bindPopup(`<b>🎖️ ${esc(x.name)}</b><br>Tipo: ${esc(x.type)}`+
+          `${x.operator?"<br>Operador: "+esc(x.operator):""}`)
+        .addTo(baseLayer);
+    }
+    $("#baseCount").textContent = "("+list.length+")";
+  }catch(e){ $("#baseCount").textContent="(error)"; }
+}
+$("#lyBases").onchange = e=>{
+  if(e.target.checked){ map.addLayer(baseLayer); loadBases(); }
+  else { map.removeLayer(baseLayer); baseLayer.clearLayers(); $("#baseCount").textContent=""; }
+};
+map.on("moveend", ()=>{ if($("#lyBases").checked){ clearTimeout(baseTimer); baseTimer=setTimeout(loadBases,2500); } });
+
+/* ---- barcos (AIS vía aisstream.io) ---- */
+const shipLayer = L.layerGroup();
+async function loadShips(){
+  if(!proxyOK){ $("#shipCount").textContent="(requiere serve.py)"; return; }
+  try{
+    const d = await api("/api/ships");
+    shipLayer.clearLayers();
+    const list = d.ships||[];
+    for(const s of list){
+      L.circleMarker([s.lat,s.lon],{radius:4,color:"#22d3ee",weight:1,fillColor:"#22d3ee",fillOpacity:.7})
+        .bindPopup(`<b>🚢 ${esc(s.name||("Barco "+(s.mmsi??"")))}</b>`+
+          `${s.sog!=null?"<br>Velocidad: "+Math.round(s.sog*3.6)+" km/h":""}`)
+        .addTo(shipLayer);
+    }
+    $("#shipCount").textContent = list.length ? "("+list.length+")" : (d.note ? "(sin key AIS)" : "(0)");
+  }catch(e){ $("#shipCount").textContent="(error)"; }
+}
+$("#lyShips").onchange = e=>{
+  if(e.target.checked){ map.addLayer(shipLayer); loadShips(); }
+  else { map.removeLayer(shipLayer); shipLayer.clearLayers(); }
+};
+
+/* ---- eventos naturales (EONET + fuegos FIRMS) ---- */
+const NATURE_COLORS = {wildfires:"#f97316", volcanoes:"#ef4444", severeStorms:"#a78bfa",
+  floods:"#3b82f6", dust:"#eab308", seaLake:"#22d3ee", icebergs:"#93c5fd",
+  temp:"#f472b6", waterColor:"#34d399", landslide:"#b45309", snow:"#94a3b8", drought:"#d97706"};
+const natureLayer = L.layerGroup();
+async function loadNature(){
+  if(!proxyOK){ $("#natureCount").textContent="(requiere serve.py)"; return; }
+  try{
+    const d = await api("/api/eonet");
+    natureLayer.clearLayers();
+    const ev = d.events||[], fires = d.fires||[];
+    for(const e of ev){
+      const c = NATURE_COLORS[e.cat] || "#f59e0b";
+      L.circleMarker([e.lat,e.lon],{radius:7,color:c,fillColor:c,fillOpacity:.6,weight:1})
+        .bindPopup("<b>"+esc(e.title)+"</b><br>"+esc(e.catTitle)+" · "+esc((e.date||"").slice(0,10))+
+          "<br><a href=\""+esc(e.url)+"\" target=\"_blank\" rel=\"noopener\">ver en EONET</a>")
+        .addTo(natureLayer);
+    }
+    for(const f of fires){
+      L.circleMarker([f.lat,f.lon],{radius:3,color:"#f97316",fillColor:"#f97316",fillOpacity:.8,weight:0})
+        .bindPopup("🔥 Fuego (VIIRS) "+esc(String(f.bright))+"K · "+esc(f.date||""))
+        .addTo(natureLayer);
+    }
+    $("#natureCount").textContent = "("+(ev.length+fires.length)+")";
+  }catch(e){ $("#natureCount").textContent="(error)"; }
+}
+$("#lyNature").onchange = e=>{
+  if(e.target.checked){ map.addLayer(natureLayer); loadNature(); }
+  else map.removeLayer(natureLayer);
+};
+setInterval(()=>{ if($("#lyNature").checked) loadNature(); }, 15*60*1000);
+
+/* ---- clima (barra superior) ---- */
+const WMO = [[0,"☀️","despejado"],[1,"🌤️","poco nublado"],[2,"⛅","parcialmente nublado"],
+  [3,"☁️","nublado"],[45,"🌫️","niebla"],[48,"🌫️","niebla"],[51,"🌦️","llovizna"],[53,"🌦️","llovizna"],
+  [55,"🌧️","llovizna"],[56,"🌧️","aguanieve"],[57,"🌧️","aguanieve"],[61,"🌧️","lluvia"],
+  [63,"🌧️","lluvia"],[65,"🌧️","lluvia fuerte"],[66,"🌧️","aguanieve"],[67,"🌧️","aguanieve"],
+  [71,"❄️","nieve"],[73,"❄️","nieve"],[75,"❄️","nieve fuerte"],[77,"❄️","granos de nieve"],
+  [80,"🌦️","chubascos"],[81,"🌧️","chubascos"],[82,"⛈️","chubascos fuertes"],[85,"❄️","nevada"],
+  [86,"❄️","nevada"],[95,"⛈️","tormenta"],[96,"⛈️","tormenta con granizo"],[99,"⛈️","tormenta con granizo"]];
+function wmoInfo(c){
+  let best = null;
+  for(const w of WMO){ if(c>=w[0]) best = w; }
+  return best ? {e:best[1], t:best[2]} : {e:"🌡️", t:""};
+}
+async function loadWeather(){
+  const bar = $("#weatherBar");
+  try{
+    let data;
+    if(proxyOK){
+      data = await api("/api/weather");
+    }else{
+      const CITIES = [["Buenos Aires",-34.61,-58.38],["São Paulo",-23.55,-46.63],
+        ["Ciudad de México",19.43,-99.13],["Madrid",40.42,-3.70],["Nueva York",40.71,-74.01],
+        ["Londres",51.51,-0.13],["París",48.86,2.35],["Tokio",35.68,139.69]];
+      data = await Promise.all(CITIES.map(async ([n,la,lo])=>{
+        try{
+          const j = await api(`https://api.open-meteo.com/v1/forecast?latitude=${la}&longitude=${lo}&current=temperature_2m,weather_code,wind_speed_10m`);
+          const c = j.current||{};
+          return {name:n, temp:c.temperature_2m, code:c.weather_code, wind:c.wind_speed_10m};
+        }catch(e){ return {name:n, error:true}; }
+      }));
+    }
+    bar.innerHTML = data.filter(d=>!d.error && d.temp!=null).map(d=>{
+      const w = wmoInfo(d.code??-1);
+      const aqi = d.aqi==null ? "" :
+        ` <span style="color:${d.aqi<=50?"#22c55e":d.aqi<=100?"#eab308":d.aqi<=150?"#f97316":d.aqi<=200?"#ef4444":"#a855f7"}" title="AQI ${d.aqi} · PM2.5 ${Math.round(d.pm25??0)} µg/m³">🌫️${d.aqi}</span>`;
+      return `<span title="${esc(w.t)} · viento ${Math.round(d.wind??0)} km/h">${esc(d.name)} ${w.e} <b>${Math.round(d.temp)}°C</b>${aqi}</span>`;
+    }).join("") || '<span style="color:var(--muted)">clima no disponible</span>';
+  }catch(e){ bar.innerHTML = '<span style="color:var(--muted)">clima no disponible</span>'; }
+}
+
+/* ---- conflictos toggle ---- */
+$("#lyConflicts").onchange = e=>{
+  e.target.checked ? map.addLayer(conflictLayer) : map.removeLayer(conflictLayer);
+  if(e.target.checked) loadHotspots();
+};
+
+/* ============ arranque ============ */
+async function boot(){
+  buildChips();
+  try{
+    await api("/api/health");
+    proxyOK = true;
+    setPill("ok","● datos en vivo");
+    if($("#lyConflicts").checked) loadHotspots();
+  }catch(e){
+    proxyOK = false;
+    setPill("bad","○ modo limitado");
+    $("#proxyBanner").style.display = "block";
+  }
+  loadNews().catch(()=>$("#newsList").innerHTML='<div class="empty">error cargando noticias</div>');
+  loadQuotes().catch(()=>$("#quoteList").innerHTML='<div class="empty">error cargando cotizaciones</div>');
+  loadWeather().catch(console.error);
+}
+$("#btnRefresh").onclick = ()=>{
+  loadNews().catch(console.error);
+  loadQuotes().catch(console.error);
+  loadWeather().catch(console.error);
+  if(flightsOn) loadFlights();
+  if(radarOn) loadRadar();
+  if($("#lyGoes").checked) loadGoes();
+  if($("#lyViirs").checked) loadViirs();
+  if($("#lyQuakes").checked) loadQuakes();
+  if($("#lyNature").checked) loadNature();
+  if($("#lyIss").checked) loadIss();
+  if($("#lyAttacks").checked) loadAttacks();
+  if($("#lyConflicts").checked) loadHotspots();
+  if($("#lyBases").checked) loadBases();
+  if($("#lyShips").checked) loadShips();
+  if(cyberLoaded) loadCyber();
+  if(worldLoaded) loadWorld();
+};
+setInterval(()=>loadNews().catch(console.error), 5*60*1000);
+setInterval(()=>loadQuotes().catch(console.error), 60*1000);
+setInterval(()=>loadWeather().catch(console.error), 30*60*1000);
+setInterval(()=>{ if(flightsOn) loadFlights(); }, 60*1000);
+setInterval(()=>{ if(radarOn) loadRadar(); }, 10*60*1000);
+setInterval(()=>{ if($("#lyGoes").checked) loadGoes(); }, 15*60*1000);
+/* Mundo y Ciber: solo se auto-actualizan si la pestaña ya se abrió alguna vez */
+setInterval(()=>{ if(worldLoaded) loadWorld().catch(console.error); }, 20*60*1000);
+setInterval(()=>{ if(cyberLoaded) loadCyber().catch(console.error); }, 20*60*1000);
+boot();
+</script>
+</body>
+</html>
