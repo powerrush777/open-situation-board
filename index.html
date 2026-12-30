@@ -384,10 +384,10 @@ const I18N = {
     btnFull48Title:"Volver al snapshot de las últimas 48 h",
     panelQuotes:"📈 Cotizaciones",
     quotesRefreshTitle:"Actualizar cotizaciones",
-    footerSources:"Fuentes:",
-    footerCyber:"Ciber:",
-    footerMil:"Militar:",
-    footerCve:"CVE:",
+    footerSources:"Fuentes: BBC Mundo · Clarín · DW · France24 · NYT · NPR · Al Jazeera · TechCrunch · The Verge · Ars Technica · Hacker News · Xataka · SpaceNews",
+    footerCyber:"Ciber: The Hacker News · SecurityWeek · BleepingComputer · Krebs · CISA · NIST · Project Zero · Schneier",
+    footerMil:"Militar: Naval News · Defense News · Aviation Week · Bases: OpenStreetMap/Overpass · Barcos: AIS (aisstream.io) · Gasto: Banco Mundial",
+    footerCve:"CVE: NVD · GitHub Advisories · CIRCL · Ataques: abuse.ch + Spamhaus · Indicadores: Banco Mundial + OWID · Crímenes: police.uk",
     footerTech:"Vuelos: OpenSky · Sismos: USGS · ISS: WhereTheISS · Radar: RainViewer · Satélites: NASA GIBS · Eventos naturales: NASA EONET/FIRMS · Aire/Mar: Open-Meteo · Espacio: NOAA SWPC · Lanzamientos: Launch Library 2 · Actividad solar: NASA DONKI · Aurora: NOAA OVATION · GDELT · Clima: Open-Meteo · Cotizaciones: Yahoo Finance · Divisas: dolarapi",
     agoS:"hace {n} s",
     agoMin:"hace {n} min",
@@ -575,10 +575,10 @@ const I18N = {
     btnFull48Title:"Back to the last-48h snapshot",
     panelQuotes:"📈 Quotes",
     quotesRefreshTitle:"Refresh quotes",
-    footerSources:"Sources:",
-    footerCyber:"Cyber:",
-    footerMil:"Military:",
-    footerCve:"CVE:",
+    footerSources:"Sources: BBC Mundo · Clarín · DW · France24 · NYT · NPR · Al Jazeera · TechCrunch · The Verge · Ars Technica · Hacker News · Xataka · SpaceNews",
+    footerCyber:"Cyber: The Hacker News · SecurityWeek · BleepingComputer · Krebs · CISA · NIST · Project Zero · Schneier",
+    footerMil:"Military: Naval News · Defense News · Aviation Week · Bases: OpenStreetMap/Overpass · Ships: AIS (aisstream.io) · Spend: World Bank",
+    footerCve:"CVE: NVD · GitHub Advisories · CIRCL · Attacks: abuse.ch + Spamhaus · Indicators: World Bank + OWID · Crimes: police.uk",
     footerTech:"Flights: OpenSky · Quakes: USGS · ISS: WhereTheISS · Radar: RainViewer · Satellites: NASA GIBS · Natural events: NASA EONET/FIRMS · Air/Sea: Open-Meteo · Space: NOAA SWPC · Launches: Launch Library 2 · Solar activity: NASA DONKI · Aurora: NOAA OVATION · GDELT · Weather: Open-Meteo · Quotes: Yahoo Finance · FX: dolarapi",
     agoS:"{n}s ago",
     agoMin:"{n}min ago",
@@ -1815,6 +1815,7 @@ $("#btnLang").onclick = ()=>{
 };
 async function boot(){
   applyI18n();
+  renderAlertsBtn();
   buildWatchUI();
   buildChips();
   try{
