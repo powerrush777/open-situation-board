@@ -26,6 +26,7 @@
   button{background:#1c2737;color:var(--txt);border:1px solid var(--line);border-radius:8px;
     padding:6px 12px;cursor:pointer;font-size:13px}
   button:hover{background:#243349}
+  #btnAlerts.on{background:#1d4ed8;border-color:#1d4ed8;color:#fff}
   #clock{font-variant-numeric:tabular-nums;color:var(--muted);white-space:nowrap}
 
   .ticker{overflow:hidden;border-bottom:1px solid var(--line);background:#0d1420;position:relative}
@@ -105,6 +106,14 @@
     border-bottom:1px solid var(--line);font-size:12.5px}
   .crime-row b{font-variant-numeric:tabular-nums}
 
+  /* avisos críticos: toasts fixed bottom-right */
+  #toasts{position:fixed;right:14px;bottom:14px;z-index:1200;display:flex;flex-direction:column;
+    gap:8px;max-width:340px}
+  .toast{background:rgba(13,20,32,.95);border:1px solid var(--line);border-left:3px solid var(--acc);
+    border-radius:10px;padding:9px 12px;font-size:12.5px;box-shadow:0 4px 14px rgba(0,0,0,.45)}
+  .toast b{display:block;margin-bottom:2px}
+  .toast .body{color:var(--muted)}
+
   #mapWrap{position:relative;border-radius:12px;overflow:hidden;border:1px solid var(--line)}
   #map{position:absolute;inset:0;background:#0a0e14}
   .map-ctl{position:absolute;top:10px;right:10px;z-index:800;background:rgba(13,20,32,.92);
@@ -159,6 +168,7 @@
   <span class="pill" id="statusPill">conectando…</span>
   <span class="grow"></span>
   <span id="clock"></span>
+  <button id="btnAlerts" title="Activar avisos críticos: sismos M6+ y CVE CVSS 9+">🔕 Avisos</button>
   <button id="btnRefresh" title="Actualizar todo">⟳ Actualizar</button>
 </header>
 
@@ -278,6 +288,8 @@ activar cotizaciones y vuelos en vivo. Las noticias y el radar de tormentas func
   <span id="lastUpdate"></span>
 </footer>
 
+<div id="toasts"></div>
+
 <script>
 "use strict";
 /* ============ utilidades ============ */
@@ -379,6 +391,106 @@ function addWatch(){
   buildWatchUI(); buildChips(); renderNews();
 }
 $("#watchInput").addEventListener("keydown", e=>{ if(e.key==="Enter") addWatch(); });
+
+/* ============ avisos críticos (always-on) ============ */
+/* Sismos M6+ y CVE CVSS 9+ → toast + Notification del sistema.
+   Timers dedicados, independientes de pestaña/capa. El primer fetch de cada
+   lista solo siembra ids (seed silencioso): nunca notifica histórico. */
+const SEEN_CAP = 200; // ids por lista (FIFO: al desbordar se descartan los más viejos)
+function loadSeen(key){
+  let a = [];
+  try{ a = JSON.parse(localStorage.getItem(key) || "[]"); }catch(e){}
+  if(!Array.isArray(a)) a = [];
+  return a.map(String).filter(Boolean);
+}
+function saveSeen(key, a){
+  if(a.length > SEEN_CAP) a.splice(0, a.length - SEEN_CAP);
+  try{ localStorage.setItem(key, JSON.stringify(a)); }catch(e){}
+}
+let seenQuakes = loadSeen("seenQuakes");
+let seenCves   = loadSeen("seenCves");
+let seededQuakes = false, seededCves = false;
+let alertsOn = false;
+try{ alertsOn = localStorage.getItem("alertsOn") === "1"; }catch(e){}
+function renderAlertsBtn(){
+  const b = $("#btnAlerts");
+  b.textContent = alertsOn ? "🔔 Avisos ✓" : "🔕 Avisos";
+  b.classList.toggle("on", alertsOn);
+  b.title = alertsOn
+    ? "Avisos activos: sismos M6+ y CVE CVSS 9+ (click para desactivar)"
+    : "Activar avisos críticos: sismos M6+ y CVE CVSS 9+";
+}
+$("#btnAlerts").onclick = ()=>{
+  alertsOn = !alertsOn;
+  if(alertsOn && typeof Notification !== "undefined" && Notification.permission === "default"){
+    try{ Notification.requestPermission(); }catch(e){}
+  }
+  try{ localStorage.setItem("alertsOn", alertsOn ? "1" : "0"); }catch(e){}
+  renderAlertsBtn();
+};
+function toast(title, body){
+  const el = document.createElement("div");
+  el.className = "toast";
+  el.innerHTML = "<b>" + esc(title) + "</b><div class=\"body\">" + esc(body) + "</div>";
+  $("#toasts").appendChild(el);
+  setTimeout(()=>el.remove(), 8000); // auto-dismiss a los 8 s
+}
+function notifyCritical(title, body){
+  toast(title, body);
+  try{
+    if(typeof Notification !== "undefined" && Notification.permission === "granted")
+      new Notification(title, { body });
+  }catch(e){ /* el navegador puede tirar: queda solo el toast */ }
+}
+// /api/quakes no trae id: uso el id USGS del final de la url (fallback time+place)
+const quakeId = q => String(q.url||"").split("/").filter(Boolean).pop()
+  || (q.time != null ? q.time + ":" + (q.place||"") : "");
+function checkQuakes(items){
+  if(!seededQuakes){
+    seededQuakes = true; // primer fetch: seed silencioso, nunca notifica histórico
+    for(const q of items){ const id = quakeId(q); if(id && !seenQuakes.includes(id)) seenQuakes.push(id); }
+    saveSeen("seenQuakes", seenQuakes);
+    return;
+  }
+  let changed = false;
+  for(const q of items){
+    const id = quakeId(q);
+    if(!id || seenQuakes.includes(id)) continue;
+    seenQuakes.push(id); changed = true;
+    if(alertsOn && q.mag != null && Number(q.mag) >= 6)
+      notifyCritical("🌍 Sismo M" + q.mag, q.place || "sismo M6+ reportado por USGS");
+  }
+  if(changed) saveSeen("seenQuakes", seenQuakes);
+}
+function checkCves(items){
+  if(!seededCves){
+    seededCves = true;
+    for(const c of items){ const id = String(c.id||""); if(id && !seenCves.includes(id)) seenCves.push(id); }
+    saveSeen("seenCves", seenCves);
+    return;
+  }
+  let changed = false;
+  for(const c of items){
+    const id = String(c.id||"");
+    if(!id || seenCves.includes(id)) continue;
+    seenCves.push(id); changed = true;
+    const s = Number(c.score);
+    if(alertsOn && Number.isFinite(s) && s >= 9)
+      notifyCritical("🔓 CVE crítico", id + " · CVSS " + s.toFixed(1) + (c.desc ? " — " + c.desc : ""));
+  }
+  if(changed) saveSeen("seenCves", seenCves);
+}
+async function pollQuakes(){
+  if(!proxyOK) return;
+  try{ checkQuakes((await api("/api/quakes")).quakes || []); }catch(e){}
+}
+async function pollCves(){
+  if(!proxyOK) return;
+  try{ const d = await api("/api/cves"); checkCves(Array.isArray(d) ? d : []); }catch(e){}
+}
+setInterval(pollQuakes, 10*60*1000);
+setInterval(pollCves, 20*60*1000);
+renderAlertsBtn();
 
 /* ============ noticias ============ */
 function buildChips(){
@@ -1305,6 +1417,7 @@ async function boot(){
     setPill("bad","○ modo limitado");
     $("#proxyBanner").style.display = "block";
   }
+  pollQuakes(); pollCves(); // seed inicial silencioso de avisos críticos (autoguardado por proxyOK)
   loadNews().catch(()=>$("#newsList").innerHTML='<div class="empty">error cargando noticias</div>');
   loadQuotes().catch(()=>$("#quoteList").innerHTML='<div class="empty">error cargando cotizaciones</div>');
   loadWeather().catch(console.error);
