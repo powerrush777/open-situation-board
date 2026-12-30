@@ -30,7 +30,7 @@ os.chdir(os.path.dirname(os.path.abspath(__file__)))
 UA = {"User-Agent": ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
                      "(KHTML, like Gecko) Chrome/126.0 Safari/537.36")}
 
-DEFAULT_SYMBOLS = "AAPL,MSFT,GOOGL,AMZN,NVDA,META,TSLA,AMD,NFLX,JPM,V,BTC-USD,EURUSD=X,^GSPC,^DJI,^IXIC"
+DEFAULT_SYMBOLS = "AAPL,MSFT,GOOGL,AMZN,NVDA,META,TSLA,AMD,NFLX,JPM,V,BTC-USD,EURUSD=X,^GSPC,^DJI,^IXIC,GC=F,CL=F,ZW=F"
 
 FEEDS = {
     "BBC Mundo":   "https://feeds.bbci.co.uk/mundo/rss.xml",
@@ -191,6 +191,20 @@ def quotes(symbols):
         with ThreadPoolExecutor(4) as ex:
             return list(ex.map(one, symbols))
     return cached("quotes:" + ",".join(symbols), 60, work)
+
+# ---------------- divisas ARS (dolarapi) ----------------
+def fx():
+    def work():
+        try:
+            data = json.loads(get("https://dolarapi.com/v1/dolares", 25))
+            out = [{"casa": d["casa"], "nombre": d["nombre"],
+                    "compra": d.get("compra"), "venta": d.get("venta"),
+                    "fecha": (d.get("fechaActualizacion") or "")[:10]}
+                   for d in data if d.get("moneda") == "USD"]
+            return {"rates": out, "ts": time.time()}
+        except Exception as e:
+            return {"rates": [], "error": str(e)[:200]}
+    return cached("fx", 300, work)
 
 # ---------------- vuelos (OpenSky) ----------------
 def flights(lamin, lamax, lonmin, lonmax):
@@ -1285,6 +1299,8 @@ class Handler(SimpleHTTPRequestHandler):
                 raw = q.get("symbols", [DEFAULT_SYMBOLS])[0]
                 syms = [s.strip().upper() for s in raw.split(",") if s.strip()][:24]
                 return self.send_json(quotes(syms))
+            if u.path == "/api/fx":
+                return self.send_json(fx())
             if u.path == "/api/flights":
                 def f(key):
                     try:
