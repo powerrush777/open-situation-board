@@ -115,6 +115,12 @@
   .legend{position:absolute;bottom:14px;left:10px;z-index:800;background:rgba(13,20,32,.92);
     border:1px solid var(--line);border-radius:10px;padding:8px 11px;font-size:11.5px;color:var(--muted)}
   .legend i{display:inline-block;width:9px;height:9px;border-radius:50%;margin:0 4px 0 10px}
+  .map-timeline{position:absolute;bottom:14px;left:50%;transform:translateX(-50%);z-index:800;
+    background:rgba(13,20,32,.92);border:1px solid var(--line);border-radius:10px;padding:7px 12px;
+    display:flex;gap:10px;align-items:center;font-size:12px;backdrop-filter:blur(4px)}
+  .map-timeline input[type=range]{width:200px;accent-color:#ef4444;cursor:pointer}
+  .map-timeline .hour{color:var(--txt);font-weight:600;min-width:76px;text-align:center;font-variant-numeric:tabular-nums}
+  .map-timeline button{padding:4px 10px;font-size:12px}
   .plane{filter:drop-shadow(0 1px 2px rgba(0,0,0,.6))}
   .leaflet-popup-content-wrapper,.leaflet-popup-tip{background:#111827;color:var(--txt)}
   .leaflet-popup-content{margin:10px 12px;font-size:12.5px}
@@ -142,6 +148,7 @@
     main{grid-template-columns:1fr;height:auto}
     #mapWrap{height:62vh}
     .panel{max-height:420px}
+    .map-timeline{bottom:56px} /* no pisa la leyenda de tipos de foco */
   }
 </style>
 </head>
@@ -247,6 +254,11 @@ activar cotizaciones y vuelos en vivo. Las noticias y el radar de tormentas func
       <i style="background:#ef4444"></i>guerra
       <i style="background:#f59e0b"></i>político/social
       <i style="background:#a78bfa"></i>desastre natural
+    </div>
+    <div class="map-timeline" id="hotspotTimeline" title="Timeline 48 h: cada posición del slider es una hora hacia atrás">
+      <input type="range" id="hotspotSlider" min="0" max="47" value="0">
+      <span class="hour" id="hotspotHour">48h completo</span>
+      <button id="btnFull48" title="Volver al snapshot de las últimas 48 h">48h completo</button>
     </div>
   </section>
 
@@ -913,13 +925,29 @@ function renderStaticConflicts(){
 }
 renderStaticConflicts();
 
+/* timeline 48 h: slider por hora sobre los focos de conflicto */
+let hotspotFull = true;   // true → snapshot 48h (fetch sin t); false → bucket "hace N h"
+let hotspotN = 0;         // posición del slider: horas hacia atrás (0-47)
+let hotspotTimer = null;  // debounce 400 ms
+const bucketIso = n => new Date(Date.now()-n*3600*1000).toISOString(); // "...Z" UTC
+function updateHotspotLabel(){
+  $("#hotspotHour").textContent = hotspotFull ? "48h completo" : "hace "+hotspotN+" h";
+}
+
 /* focos 100% dinámicos: eventos GDELT 48h colocados en el lugar real del evento */
 async function loadHotspots(){
   if(!proxyOK) return; // se quedan los fijos
+  const full = hotspotFull, n = hotspotN; // el render usa el modo del fetch, no el del slider al resolver
   try{
-    const d = await api("/api/hotspots");
+    const d = await api(full ? "/api/hotspots" : "/api/hotspots?t="+encodeURIComponent(bucketIso(n)));
     const list = d.hotspots||[];
-    if(!list.length) return; // sin dato todavía → fijos
+    if(!list.length){
+      if(!full){ // bucket sin eventos → limpiar (no dejar focos de otra hora)
+        conflictLayer.clearLayers();
+        $("#conflictCount").textContent = "(0 lugares · hace "+n+" h · GDELT)";
+      }
+      return; // sin dato todavía → fijos
+    }
     conflictLayer.clearLayers();
     for(const h of list){
       const r = Math.min(24, 7+Math.sqrt(h.count)*1.6);
@@ -934,12 +962,14 @@ async function loadHotspots(){
         fillColor:"#ef4444", fillOpacity:.35
       }).addTo(conflictLayer).bindPopup(
         `<div class="conf-title">${starred?"⭐ ":""}🔥 ${esc(h.country)}</div>
-         <div class="conf-type">${h.count} eventos de conflicto (48h · GDELT)</div>
+         <div class="conf-type">${h.count} eventos de conflicto (${full?"48h":"hace "+n+" h"} · GDELT)</div>
          ${h.sample.map(s=>`<div style="margin-top:4px">• <a href="${esc(s.link)}" target="_blank" rel="noopener">${esc(s.title)}</a></div>`).join("")}
          <button class="popup-btn" onclick="__newsSearch('${esc(kw)}', '${esc(show)}')">📰 Ver noticias de ${esc(h.country)}</button>`
       );
     }
-    $("#conflictCount").textContent = "("+list.length+" lugares · GDELT 48h)";
+    $("#conflictCount").textContent = full
+      ? "("+list.length+" lugares · GDELT 48h)"
+      : "("+list.length+" lugares · hace "+n+" h · GDELT)";
   }catch(e){ /* fallback: fijos */ }
 }
 
@@ -1241,10 +1271,24 @@ async function loadWeather(){
   }catch(e){ bar.innerHTML = '<span style="color:var(--muted)">clima no disponible</span>'; }
 }
 
-/* ---- conflictos toggle ---- */
+/* ---- conflictos toggle + timeline 48 h ---- */
 $("#lyConflicts").onchange = e=>{
   e.target.checked ? map.addLayer(conflictLayer) : map.removeLayer(conflictLayer);
-  if(e.target.checked) loadHotspots();
+  $("#hotspotTimeline").style.display = e.target.checked ? "flex" : "none";
+  if(e.target.checked) loadHotspots(); else clearTimeout(hotspotTimer); // sin capa, no hay fetch pendiente
+};
+$("#hotspotSlider").oninput = ()=>{
+  hotspotFull = false;
+  hotspotN = Math.max(0, Math.min(47, +$("#hotspotSlider").value||0));
+  updateHotspotLabel();
+  clearTimeout(hotspotTimer);
+  hotspotTimer = setTimeout(loadHotspots, 400); // debounce 400 ms
+};
+$("#btnFull48").onclick = ()=>{
+  hotspotFull = true;
+  clearTimeout(hotspotTimer);
+  updateHotspotLabel();
+  loadHotspots(); // fetch sin t → snapshot 48h
 };
 
 /* ============ arranque ============ */
