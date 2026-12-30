@@ -18,7 +18,7 @@
 - GDELT: no tocar el gate `gdelt_api_get` (5.5s). Los buckets del timeline leen `_export_agg` (read-only) y descargan slots faltantes con el mismo patrón incremental.
 - UI: español por defecto; i18n agrega EN.
 - Verificación: NO hay suite pytest (proyecto stdlib puro). Cada tarea verifica con endpoints en vivo (`curl`) y, donde hay UI, navegador (pestaña `http://localhost:8765`, skill browser).
-- Servidor: restart con `lsof -ti:8765 | xargs -r kill; cd /home/epoli/Proyectos/test && nohup python3 serve.py 8765 > /tmp/opencode/serve.log 2>&1 &`
+- Servidor: restart con `lsof -ti:8765 | xargs -r kill; cd <el directorio del repo> && nohup python3 serve.py 8765 > /tmp/opencode/serve.log 2>&1 &`
 - Commits locales por tarea; **push al repo público solo con aprobación explícita del usuario al final**.
 
 ## Review Focus

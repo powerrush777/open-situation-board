@@ -455,6 +455,10 @@ def donki():
     return cached("donki", 900, work)
 
 # ---------------- aurora OVATION (downsample 5°, solo prob > 0) ----------------
+# Contrato: cells = [[lon, lat, prob]] con lon NORMALIZADO a −180..180 (el
+# server es la autoridad). OVATION viene en 0..360; sin normalizar, las celdas
+# lon>180 se proyectan fuera del canvas (x=(lon+180)/360*w del frontend) y se
+# pierden Américas/Alaska/Pacífico.
 def aurora():
     def work():
         try:
@@ -470,7 +474,12 @@ def aurora():
                 key = (int(lon // 5), int(lat // 5))
                 if prob > cells.get(key, 0):
                     cells[key] = prob
-            out = [[kx * 5 + 2.5, ky * 5 + 2.5, p] for (kx, ky), p in cells.items()]
+            out = []
+            for (kx, ky), p in cells.items():
+                lon_c = kx * 5 + 2.5
+                if lon_c > 180:
+                    lon_c -= 360          # 0..360 → −180..180 (misma celda 5°)
+                out.append([lon_c, ky * 5 + 2.5, p])
             return {"forecast_time": d.get("Forecast Time", ""), "cells": out}
         except Exception as e:
             return {"cells": [], "error": str(e)[:200]}
@@ -694,14 +703,29 @@ _CC_MISSING = sorted(v for v in _CC_INFO.values() if v not in COUNTRY_CENTROIDS)
 if _CC_MISSING:
     raise SystemExit("_CC_INFO sin centroides: " + ", ".join(_CC_MISSING))
 
-def _gdelt_cached(key, ttl, work):
-    """Cache no-bloqueante para queries GDELT: caché caliente → dato; si no,
-    último conocido ya + refresco en background. GDELT limita ~1 pedido/5s."""
+def _gdelt_cached(key, ttl, work, inline=False):
+    """Cache para queries GDELT. inline=False (no bloqueante): caché caliente →
+    dato; si no, último conocido ya + refresco en background. inline=True
+    (buckets del timeline): en miss frío corre work INLINE (los slots CSV suelen
+    estar ya en _export_agg; no pasan por el gate de 5.5s de la doc API) y
+    cachea incluso [] con TTL corto (hora quieta no se refetchea para siempre);
+    si work falla devuelve el último conocido — nunca lanza (nunca 500)."""
     with _lock:
         hit = _cache.get(key)
         if hit and hit[0] > time.time():
             return hit[1]
         stale = hit[1] if hit else []
+    if inline:
+        try:
+            val = work()
+            if val is None:
+                val = stale
+        except Exception:
+            val = stale
+        with _lock:
+            _cache[key] = (time.time() + ttl, val)
+        return val
+    with _lock:
         if key not in _refreshing:
             _refreshing.add(key)
             def bg():
@@ -822,7 +846,8 @@ def hotspots(t=None):
     sus actores — una noticia puede generar varios focos. Descarga incremental:
     tras la primera, solo se traen los tramos nuevos. Con t (ISO, se alinea a
     15 min): focos de la ventana de 1 h que termina en t (timeline 48 h) —
-    t inválido o fuera de las 48 h → lista vacía, nunca excepción."""
+    t inválido o fuera de las 48 h → lista vacía; t futuro (slider en "ahora")
+    → se clampa al último tramo disponible. Nunca excepción."""
     if t:
         try:
             dt = datetime.datetime.fromisoformat(t.replace("Z", "+00:00"))
@@ -831,11 +856,22 @@ def hotspots(t=None):
             dt = dt.replace(minute=dt.minute - dt.minute % 15, second=0, microsecond=0)
         except ValueError:
             return []
+        latest = None
+        if dt > datetime.datetime.utcnow() - datetime.timedelta(hours=2):
+            # t reciente (puede ser futuro vs el export, que atrasa 15-45 min):
+            # leer lastupdate.txt y clamp. Para t viejo se evita el fetch → el
+            # hit de caché del timeline responde <100ms.
+            try:
+                latest = _gdelt_latest()
+            except Exception:
+                latest = None
+            if latest is not None and dt > latest:
+                dt = latest                      # t futuro → clamp al último tramo
         iso = dt.strftime("%Y-%m-%dT%H:%M")     # clave de caché por bucket alineado
         def work():
             try:
-                latest = _gdelt_latest()
-                if latest is None or not (latest - datetime.timedelta(hours=47, minutes=15) <= dt <= latest):
+                lat = latest if latest is not None else _gdelt_latest()
+                if lat is None or not (lat - datetime.timedelta(hours=47, minutes=15) <= dt <= lat):
                     return []
                 urls = [GDELT_EXPORT_BASE +
                         (dt - datetime.timedelta(minutes=m)).strftime("%Y%m%d%H%M%S") +
@@ -844,7 +880,7 @@ def hotspots(t=None):
                 return _export_aggregate(urls)
             except Exception:
                 return []
-        return _gdelt_cached("hotspots:b:" + iso, 900, work)
+        return _gdelt_cached("hotspots:b:" + iso, 900, work, inline=True)
     def work():
         try:
             urls = _gdelt_slots(EXPORT_SLOTS)

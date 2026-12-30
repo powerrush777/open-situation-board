@@ -46,7 +46,7 @@ nada de secretos, y la audiencia es internacional (de ahí el i18n).
   - `/api/donki`: DONKI FLR + CME (`api_key=DEMO_KEY`, start_date=hace 7 días) →
     lista unificada [{type, date, detail}], TTL 900s.
   - `/api/aurora`: OVATION latest → grilla gruesa (celdas ~5°, valor = probabilidad
-    máxima) → [[lat, lon, prob]], TTL 1800s.
+    máxima) → [[lon, lat, prob]] (lon normalizado a −180..180 en el server), TTL 1800s.
   - SpaceNews RSS (`https://spacenews.com/feed/`) agregado a FEEDS.
 - `index.html`: nueva pestaña **🚀 Espacio** (mismo patrón que Ciber/Mundo):
   lista de lanzamientos con countdown, eventos solares, indicador de aurora

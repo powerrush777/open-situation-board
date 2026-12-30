@@ -17,8 +17,8 @@ conflictos, desastres, clima, datos globales, ciberseguridad, vuelos y mercado.
   que los menciona; el chip **⭐ Mis países** los resume y los focos de
   conflicto que matchean se resaltan en el mapa (⭐ + borde blanco).
 - **🚀 Pestaña Espacio** — **lanzamientos** próximos (Launch Library 2),
-  **actividad solar** de los últimos 7 días (NASA DONKI: fulguraciones,
-  eyecciones CME, viento solar) y **aurora** (NOAA OVATION: probabilidad por
+  **actividad solar** de los últimos 7 días (NASA DONKI: fulguraciones y
+  eyecciones CME) y **aurora** (NOAA OVATION: probabilidad por
   celdas de 5°, dibujada en canvas verde→rojo).
 - **🔔 Avisos críticos** — toasts (y notificación del sistema) para sismos
   **M6+** (USGS) y CVEs con **CVSS 9+** (NVD); dedupe por id, primer fetch
@@ -81,7 +81,8 @@ conflictos, desastres, clima, datos globales, ciberseguridad, vuelos y mercado.
     gratuita** pegada en `AIS_KEY` (serve.py); sin key, la capa avisa y el
     resto del dashboard sigue funcionando.
 - **📈 Cotizaciones** (Yahoo Finance): acciones, índices (S&P 500, Dow,
-  Nasdaq), BTC y EUR/USD, con mini-gráficos y ticker animado.
+  Nasdaq), BTC, EUR/USD y materias primas (oro `GC=F`, petróleo `CL=F`,
+  trigo `ZW=F`), con mini-gráficos y ticker animado.
 - **𝕏 Tuits y Bluesky**: widgets de X (@elonmusk, @sama, @paulg) + feeds de
   Bluesky de medios tech.
 - **🌤️ Barra de clima** (Open-Meteo) para 8 ciudades del mundo, con badge de

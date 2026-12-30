@@ -1476,7 +1476,7 @@ async function loadHotspots(){
         fillColor:"#ef4444", fillOpacity:.35
       }).addTo(conflictLayer).bindPopup(
         `<div class="conf-title">${starred?"⭐ ":""}🔥 ${esc(h.country)}</div>
-         <div class="conf-type">${t("hotspotEvents").replace("{n}", h.count).replace("{w}", full?"48h":"hace "+n+" h")}</div>
+         <div class="conf-type">${t("hotspotEvents").replace("{n}", h.count).replace("{w}", full?"48h":t("hoursAgo").replace("{n}", n))}</div>
          ${h.sample.map(s=>`<div style="margin-top:4px">• <a href="${esc(s.link)}" target="_blank" rel="noopener">${esc(s.title)}</a></div>`).join("")}
          <button class="popup-btn" onclick="__newsSearch('${esc(kw)}', '${esc(show)}')">${t("newsBtnOf").replace("{c}", esc(h.country))}</button>`
       );
