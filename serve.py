@@ -718,14 +718,21 @@ def _gdelt_cached(key, ttl, work):
             threading.Thread(target=bg, daemon=True).start()
         return stale
 
-def _gdelt_slots(n):
-    """URLs de los últimos n tramos de 15 min de export CSV de GDELT
-    (el más reciente primero), según lastupdate.txt."""
+def _gdelt_latest():
+    """Datetime UTC (naive) del último tramo de 15 min de export CSV
+    disponible, según lastupdate.txt; None si no se puede leer."""
     txt = get(GDELT_EXPORT_BASE + "lastupdate.txt", 15).decode("utf-8", "replace")
     m = re.search(r"(\d{14})\.export\.CSV\.zip", txt)
     if not m:
+        return None
+    return datetime.datetime.strptime(m.group(1), "%Y%m%d%H%M%S")
+
+def _gdelt_slots(n):
+    """URLs de los últimos n tramos de 15 min de export CSV de GDELT
+    (el más reciente primero), según lastupdate.txt."""
+    latest = _gdelt_latest()
+    if latest is None:
         return []
-    latest = datetime.datetime.strptime(m.group(1), "%Y%m%d%H%M%S")
     return [GDELT_EXPORT_BASE +
             (latest - datetime.timedelta(minutes=15 * i)).strftime("%Y%m%d%H%M%S") +
             ".export.CSV.zip" for i in range(n)]
@@ -762,11 +769,82 @@ def _export_fetch(url):
     except Exception:
         return None
 
-def hotspots():
+def _export_ensure(urls):
+    """Descarga en paralelo los tramos que falten del caché incremental y
+    poda a los 400 más nuevos."""
+    with _export_lock:
+        missing = [u for u in urls if u not in _export_agg]
+    if missing:
+        with ThreadPoolExecutor(max_workers=6) as ex:
+            results = list(ex.map(_export_fetch, missing))
+        with _export_lock:
+            for u, agg in zip(missing, results):
+                if agg is not None:
+                    _export_agg[u] = agg
+            keys = sorted(_export_agg)          # podar: dejar los 400 más nuevos
+            for u in keys[:-400]:
+                del _export_agg[u]
+
+def _export_aggregate(urls):
+    """Suma por país (cc) los agregados de los tramos dados (mismos counts,
+    pesos y hasta 3 muestras únicas) y devuelve los focos ordenados por
+    score/count, top 40."""
+    with _export_lock:
+        agg = {}
+        for u in urls:
+            for cc, (n, pts, samples) in (_export_agg.get(u) or {}).items():
+                e = agg.setdefault(cc, [0, 0, []])
+                e[0] += n
+                e[1] += pts
+                for s in samples:
+                    if len(e[2]) < 3 and all(u != s[0] for u, _ in e[2]):
+                        e[2].append(s)
+    out = []
+    for cc, (n, pts, samples) in agg.items():
+        name = _CC_INFO.get(cc.lower())
+        cen = COUNTRY_CENTROIDS.get(name) if name else None
+        if not cen:
+            continue
+        out.append({
+            "country": name.title(),
+            "count": n,
+            "score": pts,
+            "lat": cen[0], "lon": cen[1],
+            "sample": [{"title": urllib.parse.urlsplit(u).netloc or u,
+                        "link": u, "date": f} for u, f in samples],
+        })
+    out.sort(key=lambda x: (-x["score"], -x["count"]))
+    return out[:40]
+
+def hotspots(t=None):
     """Focos de conflicto 100% dinámicos: eventos GDELT 2.0 de las últimas 48 h
     (QuadClass 3/4) colocados en el lugar real del evento (ActionGeo) y en el de
     sus actores — una noticia puede generar varios focos. Descarga incremental:
-    tras la primera, solo se traen los tramos nuevos."""
+    tras la primera, solo se traen los tramos nuevos. Con t (ISO, se alinea a
+    15 min): focos de la ventana de 1 h que termina en t (timeline 48 h) —
+    t inválido o fuera de las 48 h → lista vacía, nunca excepción."""
+    if t:
+        try:
+            dt = datetime.datetime.fromisoformat(t.replace("Z", "+00:00"))
+            if dt.tzinfo is not None:
+                dt = dt.astimezone(datetime.timezone.utc).replace(tzinfo=None)
+            dt = dt.replace(minute=dt.minute - dt.minute % 15, second=0, microsecond=0)
+        except ValueError:
+            return []
+        iso = dt.strftime("%Y-%m-%dT%H:%M")     # clave de caché por bucket alineado
+        def work():
+            try:
+                latest = _gdelt_latest()
+                if latest is None or not (latest - datetime.timedelta(hours=47, minutes=15) <= dt <= latest):
+                    return []
+                urls = [GDELT_EXPORT_BASE +
+                        (dt - datetime.timedelta(minutes=m)).strftime("%Y%m%d%H%M%S") +
+                        ".export.CSV.zip" for m in (45, 30, 15, 0)]
+                _export_ensure(urls)
+                return _export_aggregate(urls)
+            except Exception:
+                return []
+        return _gdelt_cached("hotspots:b:" + iso, 900, work)
     def work():
         try:
             urls = _gdelt_slots(EXPORT_SLOTS)
@@ -774,44 +852,11 @@ def hotspots():
             return None
         if not urls:
             return None
+        _export_ensure(urls)
         with _export_lock:
-            missing = [u for u in urls if u not in _export_agg]
-        if missing:
-            with ThreadPoolExecutor(max_workers=6) as ex:
-                results = list(ex.map(_export_fetch, missing))
-            with _export_lock:
-                for u, agg in zip(missing, results):
-                    if agg is not None:
-                        _export_agg[u] = agg
-                keys = sorted(_export_agg)          # podar: dejar los 400 más nuevos
-                for u in keys[:-400]:
-                    del _export_agg[u]
-        with _export_lock:
-            agg = {}
-            for a in _export_agg.values():
-                for cc, (n, pts, samples) in a.items():
-                    e = agg.setdefault(cc, [0, 0, []])
-                    e[0] += n
-                    e[1] += pts
-                    for s in samples:
-                        if len(e[2]) < 3 and all(u != s[0] for u, _ in e[2]):
-                            e[2].append(s)
-        out = []
-        for cc, (n, pts, samples) in agg.items():
-            name = _CC_INFO.get(cc.lower())
-            cen = COUNTRY_CENTROIDS.get(name) if name else None
-            if not cen:
-                continue
-            out.append({
-                "country": name.title(),
-                "count": n,
-                "score": pts,
-                "lat": cen[0], "lon": cen[1],
-                "sample": [{"title": urllib.parse.urlsplit(u).netloc or u,
-                            "link": u, "date": f} for u, f in samples],
-            })
-        out.sort(key=lambda x: (-x["score"], -x["count"]))
-        return out[:40] if out else None
+            keys = list(_export_agg)              # snapshot: todos los tramos en caché
+        out = _export_aggregate(keys)
+        return out or None
     return _gdelt_cached("hotspots", 900, work)
 
 def gdelt_search(q):
@@ -1342,7 +1387,9 @@ class Handler(SimpleHTTPRequestHandler):
                 data = json.loads(get("https://api.rainviewer.com/public/weather-maps.json", 20))
                 return self.send_json(data)
             if u.path == "/api/hotspots":
-                return self.send_json({"hotspots": hotspots()})
+                t = (q.get("t") or [""])[0]
+                return self.send_json({"hotspots": hotspots(t or None),
+                                       **({"bucket": t} if t else {})})
             if u.path == "/api/gdeltsearch":
                 return self.send_json({"items": gdelt_search((q.get("q") or [""])[0])})
             if u.path == "/api/bases":
