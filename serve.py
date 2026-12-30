@@ -30,7 +30,7 @@ os.chdir(os.path.dirname(os.path.abspath(__file__)))
 UA = {"User-Agent": ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
                      "(KHTML, like Gecko) Chrome/126.0 Safari/537.36")}
 
-DEFAULT_SYMBOLS = "AAPL,MSFT,GOOGL,AMZN,NVDA,META,TSLA,AMD,NFLX,JPM,V,BTC-USD,EURUSD=X,^GSPC,^DJI,^IXIC"
+DEFAULT_SYMBOLS = "AAPL,MSFT,GOOGL,AMZN,NVDA,META,TSLA,AMD,NFLX,JPM,V,BTC-USD,EURUSD=X,^GSPC,^DJI,^IXIC,GC=F,CL=F,ZW=F"
 
 FEEDS = {
     "BBC Mundo":   "https://feeds.bbci.co.uk/mundo/rss.xml",
@@ -56,6 +56,7 @@ FEEDS = {
     "Naval News":      "https://navalnews.com/feed",
     "Defense News":    "https://www.defensenews.com/arc/outboundfeeds/rss",
     "Aviation Week":   "https://aviationweek.com/rss.xml",
+    "SpaceNews":       "https://spacenews.com/feed/",
 }
 
 # ---------------- caché simple ----------------
@@ -190,6 +191,20 @@ def quotes(symbols):
         with ThreadPoolExecutor(4) as ex:
             return list(ex.map(one, symbols))
     return cached("quotes:" + ",".join(symbols), 60, work)
+
+# ---------------- divisas ARS (dolarapi) ----------------
+def fx():
+    def work():
+        try:
+            data = json.loads(get("https://dolarapi.com/v1/dolares", 25))
+            out = [{"casa": d["casa"], "nombre": d["nombre"],
+                    "compra": d.get("compra"), "venta": d.get("venta"),
+                    "fecha": (d.get("fechaActualizacion") or "")[:10]}
+                   for d in data if d.get("moneda") == "USD"]
+            return {"rates": out, "ts": time.time()}
+        except Exception as e:
+            return {"rates": [], "error": str(e)[:200]}
+    return cached("fx", 300, work)
 
 # ---------------- vuelos (OpenSky) ----------------
 def flights(lamin, lamax, lonmin, lonmax):
@@ -384,6 +399,91 @@ def space():
             pass
         return {"alerts": alerts[:30], "scales": scales}
     return cached("space", 600, work)
+
+# ---------------- lanzamientos espaciales (LL2, anónimo 15 req/h) ----------------
+def launches():
+    def work():
+        try:
+            d = json.loads(get("https://ll.thespacedevs.com/2.2.0/launch/upcoming/?limit=10", 25))
+            out = []
+            for r in d.get("results", []) or []:
+                pad = r.get("pad") or {}
+                rocket = (r.get("rocket") or {}).get("configuration") or {}
+                out.append({
+                    "name": r.get("name") or "",
+                    "date": r.get("net") or "",
+                    "rocket": rocket.get("full_name") or rocket.get("name") or "",
+                    "pad": pad.get("name") or "",
+                    "site": (pad.get("location") or {}).get("name") or "",
+                    "status": (r.get("status") or {}).get("name") or "",
+                })
+            return {"launches": out, "ts": time.time()}
+        except Exception as e:
+            return {"launches": [], "ts": time.time(), "error": str(e)[:200]}
+    return cached("launches", 21600, work)
+
+# ---------------- actividad solar (NASA DONKI) ----------------
+# Desde 2026-09-30 el API DONKI vive en CCMC (ccmc.gsfc.nasa.gov/DONKI-API/get/*,
+# sin key y sin slash final); la ruta vieja api.nasa.gov/DONKI/FLR da 404.
+def donki():
+    def work():
+        start = (datetime.datetime.utcnow() - datetime.timedelta(days=7)).strftime("%Y-%m-%d")
+        events = []
+        err = None
+        try:
+            for kind in ("FLR", "CME"):
+                d = json.loads(get(
+                    "https://ccmc.gsfc.nasa.gov/DONKI-API/get/%s?startDate=%s" % (kind, start), 25))
+                for item in d if isinstance(d, list) else []:
+                    if kind == "FLR":
+                        events.append({"type": "FLR", "date": item.get("beginTime") or "",
+                                       "detail": item.get("sourceLocation") or ""})
+                    else:
+                        speed = ""
+                        analyses = item.get("cmeAnalyses") or []
+                        if analyses and isinstance(analyses[0], dict):
+                            speed = str(analyses[0].get("speed") or "")
+                        events.append({"type": "CME", "date": item.get("startTime") or "",
+                                       "detail": speed})
+        except Exception as e:
+            err = str(e)[:200]
+        events.sort(key=lambda x: x["date"], reverse=True)
+        out = {"events": events[:30], "ts": time.time()}
+        if err:
+            out["error"] = err
+        return out
+    return cached("donki", 900, work)
+
+# ---------------- aurora OVATION (downsample 5°, solo prob > 0) ----------------
+# Contrato: cells = [[lon, lat, prob]] con lon NORMALIZADO a −180..180 (el
+# server es la autoridad). OVATION viene en 0..360; sin normalizar, las celdas
+# lon>180 se proyectan fuera del canvas (x=(lon+180)/360*w del frontend) y se
+# pierden Américas/Alaska/Pacífico.
+def aurora():
+    def work():
+        try:
+            d = json.loads(get("https://services.swpc.noaa.gov/json/ovation_aurora_latest.json", 30))
+            cells = {}
+            for lon, lat, prob in (d.get("coordinates") or []):
+                try:
+                    lon, lat, prob = float(lon), float(lat), float(prob)
+                except Exception:
+                    continue
+                if prob <= 0:
+                    continue
+                key = (int(lon // 5), int(lat // 5))
+                if prob > cells.get(key, 0):
+                    cells[key] = prob
+            out = []
+            for (kx, ky), p in cells.items():
+                lon_c = kx * 5 + 2.5
+                if lon_c > 180:
+                    lon_c -= 360          # 0..360 → −180..180 (misma celda 5°)
+                out.append([lon_c, ky * 5 + 2.5, p])
+            return {"forecast_time": d.get("Forecast Time", ""), "cells": out}
+        except Exception as e:
+            return {"cells": [], "error": str(e)[:200]}
+    return cached("aurora", 1800, work)
 
 # ---------------- eventos naturales (EONET + FIRMS opcional) ----------------
 FIRMS_KEY = ""  # key gratis en https://firms.modaps.eosdis.nasa.gov/api (vacío = desactiva fuegos)
@@ -603,14 +703,29 @@ _CC_MISSING = sorted(v for v in _CC_INFO.values() if v not in COUNTRY_CENTROIDS)
 if _CC_MISSING:
     raise SystemExit("_CC_INFO sin centroides: " + ", ".join(_CC_MISSING))
 
-def _gdelt_cached(key, ttl, work):
-    """Cache no-bloqueante para queries GDELT: caché caliente → dato; si no,
-    último conocido ya + refresco en background. GDELT limita ~1 pedido/5s."""
+def _gdelt_cached(key, ttl, work, inline=False):
+    """Cache para queries GDELT. inline=False (no bloqueante): caché caliente →
+    dato; si no, último conocido ya + refresco en background. inline=True
+    (buckets del timeline): en miss frío corre work INLINE (los slots CSV suelen
+    estar ya en _export_agg; no pasan por el gate de 5.5s de la doc API) y
+    cachea incluso [] con TTL corto (hora quieta no se refetchea para siempre);
+    si work falla devuelve el último conocido — nunca lanza (nunca 500)."""
     with _lock:
         hit = _cache.get(key)
         if hit and hit[0] > time.time():
             return hit[1]
         stale = hit[1] if hit else []
+    if inline:
+        try:
+            val = work()
+            if val is None:
+                val = stale
+        except Exception:
+            val = stale
+        with _lock:
+            _cache[key] = (time.time() + ttl, val)
+        return val
+    with _lock:
         if key not in _refreshing:
             _refreshing.add(key)
             def bg():
@@ -627,14 +742,21 @@ def _gdelt_cached(key, ttl, work):
             threading.Thread(target=bg, daemon=True).start()
         return stale
 
-def _gdelt_slots(n):
-    """URLs de los últimos n tramos de 15 min de export CSV de GDELT
-    (el más reciente primero), según lastupdate.txt."""
+def _gdelt_latest():
+    """Datetime UTC (naive) del último tramo de 15 min de export CSV
+    disponible, según lastupdate.txt; None si no se puede leer."""
     txt = get(GDELT_EXPORT_BASE + "lastupdate.txt", 15).decode("utf-8", "replace")
     m = re.search(r"(\d{14})\.export\.CSV\.zip", txt)
     if not m:
+        return None
+    return datetime.datetime.strptime(m.group(1), "%Y%m%d%H%M%S")
+
+def _gdelt_slots(n):
+    """URLs de los últimos n tramos de 15 min de export CSV de GDELT
+    (el más reciente primero), según lastupdate.txt."""
+    latest = _gdelt_latest()
+    if latest is None:
         return []
-    latest = datetime.datetime.strptime(m.group(1), "%Y%m%d%H%M%S")
     return [GDELT_EXPORT_BASE +
             (latest - datetime.timedelta(minutes=15 * i)).strftime("%Y%m%d%H%M%S") +
             ".export.CSV.zip" for i in range(n)]
@@ -671,11 +793,94 @@ def _export_fetch(url):
     except Exception:
         return None
 
-def hotspots():
+def _export_ensure(urls):
+    """Descarga en paralelo los tramos que falten del caché incremental y
+    poda a los 400 más nuevos."""
+    with _export_lock:
+        missing = [u for u in urls if u not in _export_agg]
+    if missing:
+        with ThreadPoolExecutor(max_workers=6) as ex:
+            results = list(ex.map(_export_fetch, missing))
+        with _export_lock:
+            for u, agg in zip(missing, results):
+                if agg is not None:
+                    _export_agg[u] = agg
+            keys = sorted(_export_agg)          # podar: dejar los 400 más nuevos
+            for u in keys[:-400]:
+                del _export_agg[u]
+
+def _export_aggregate(urls):
+    """Suma por país (cc) los agregados de los tramos dados (mismos counts,
+    pesos y hasta 3 muestras únicas) y devuelve los focos ordenados por
+    score/count, top 40."""
+    with _export_lock:
+        agg = {}
+        for u in urls:
+            for cc, (n, pts, samples) in (_export_agg.get(u) or {}).items():
+                e = agg.setdefault(cc, [0, 0, []])
+                e[0] += n
+                e[1] += pts
+                for s in samples:
+                    if len(e[2]) < 3 and all(u != s[0] for u, _ in e[2]):
+                        e[2].append(s)
+    out = []
+    for cc, (n, pts, samples) in agg.items():
+        name = _CC_INFO.get(cc.lower())
+        cen = COUNTRY_CENTROIDS.get(name) if name else None
+        if not cen:
+            continue
+        out.append({
+            "country": name.title(),
+            "count": n,
+            "score": pts,
+            "lat": cen[0], "lon": cen[1],
+            "sample": [{"title": urllib.parse.urlsplit(u).netloc or u,
+                        "link": u, "date": f} for u, f in samples],
+        })
+    out.sort(key=lambda x: (-x["score"], -x["count"]))
+    return out[:40]
+
+def hotspots(t=None):
     """Focos de conflicto 100% dinámicos: eventos GDELT 2.0 de las últimas 48 h
     (QuadClass 3/4) colocados en el lugar real del evento (ActionGeo) y en el de
     sus actores — una noticia puede generar varios focos. Descarga incremental:
-    tras la primera, solo se traen los tramos nuevos."""
+    tras la primera, solo se traen los tramos nuevos. Con t (ISO, se alinea a
+    15 min): focos de la ventana de 1 h que termina en t (timeline 48 h) —
+    t inválido o fuera de las 48 h → lista vacía; t futuro (slider en "ahora")
+    → se clampa al último tramo disponible. Nunca excepción."""
+    if t:
+        try:
+            dt = datetime.datetime.fromisoformat(t.replace("Z", "+00:00"))
+            if dt.tzinfo is not None:
+                dt = dt.astimezone(datetime.timezone.utc).replace(tzinfo=None)
+            dt = dt.replace(minute=dt.minute - dt.minute % 15, second=0, microsecond=0)
+        except ValueError:
+            return []
+        latest = None
+        if dt > datetime.datetime.utcnow() - datetime.timedelta(hours=2):
+            # t reciente (puede ser futuro vs el export, que atrasa 15-45 min):
+            # leer lastupdate.txt y clamp. Para t viejo se evita el fetch → el
+            # hit de caché del timeline responde <100ms.
+            try:
+                latest = _gdelt_latest()
+            except Exception:
+                latest = None
+            if latest is not None and dt > latest:
+                dt = latest                      # t futuro → clamp al último tramo
+        iso = dt.strftime("%Y-%m-%dT%H:%M")     # clave de caché por bucket alineado
+        def work():
+            try:
+                lat = latest if latest is not None else _gdelt_latest()
+                if lat is None or not (lat - datetime.timedelta(hours=47, minutes=15) <= dt <= lat):
+                    return []
+                urls = [GDELT_EXPORT_BASE +
+                        (dt - datetime.timedelta(minutes=m)).strftime("%Y%m%d%H%M%S") +
+                        ".export.CSV.zip" for m in (45, 30, 15, 0)]
+                _export_ensure(urls)
+                return _export_aggregate(urls)
+            except Exception:
+                return []
+        return _gdelt_cached("hotspots:b:" + iso, 900, work, inline=True)
     def work():
         try:
             urls = _gdelt_slots(EXPORT_SLOTS)
@@ -683,44 +888,11 @@ def hotspots():
             return None
         if not urls:
             return None
+        _export_ensure(urls)
         with _export_lock:
-            missing = [u for u in urls if u not in _export_agg]
-        if missing:
-            with ThreadPoolExecutor(max_workers=6) as ex:
-                results = list(ex.map(_export_fetch, missing))
-            with _export_lock:
-                for u, agg in zip(missing, results):
-                    if agg is not None:
-                        _export_agg[u] = agg
-                keys = sorted(_export_agg)          # podar: dejar los 400 más nuevos
-                for u in keys[:-400]:
-                    del _export_agg[u]
-        with _export_lock:
-            agg = {}
-            for a in _export_agg.values():
-                for cc, (n, pts, samples) in a.items():
-                    e = agg.setdefault(cc, [0, 0, []])
-                    e[0] += n
-                    e[1] += pts
-                    for s in samples:
-                        if len(e[2]) < 3 and all(u != s[0] for u, _ in e[2]):
-                            e[2].append(s)
-        out = []
-        for cc, (n, pts, samples) in agg.items():
-            name = _CC_INFO.get(cc.lower())
-            cen = COUNTRY_CENTROIDS.get(name) if name else None
-            if not cen:
-                continue
-            out.append({
-                "country": name.title(),
-                "count": n,
-                "score": pts,
-                "lat": cen[0], "lon": cen[1],
-                "sample": [{"title": urllib.parse.urlsplit(u).netloc or u,
-                            "link": u, "date": f} for u, f in samples],
-            })
-        out.sort(key=lambda x: (-x["score"], -x["count"]))
-        return out[:40] if out else None
+            keys = list(_export_agg)              # snapshot: todos los tramos en caché
+        out = _export_aggregate(keys)
+        return out or None
     return _gdelt_cached("hotspots", 900, work)
 
 def gdelt_search(q):
@@ -1208,6 +1380,8 @@ class Handler(SimpleHTTPRequestHandler):
                 raw = q.get("symbols", [DEFAULT_SYMBOLS])[0]
                 syms = [s.strip().upper() for s in raw.split(",") if s.strip()][:24]
                 return self.send_json(quotes(syms))
+            if u.path == "/api/fx":
+                return self.send_json(fx())
             if u.path == "/api/flights":
                 def f(key):
                     try:
@@ -1239,11 +1413,19 @@ class Handler(SimpleHTTPRequestHandler):
                 return self.send_json(eonet())
             if u.path == "/api/space":
                 return self.send_json(space())
+            if u.path == "/api/launches":
+                return self.send_json(launches())
+            if u.path == "/api/donki":
+                return self.send_json(donki())
+            if u.path == "/api/aurora":
+                return self.send_json(aurora())
             if u.path == "/api/radar":
                 data = json.loads(get("https://api.rainviewer.com/public/weather-maps.json", 20))
                 return self.send_json(data)
             if u.path == "/api/hotspots":
-                return self.send_json({"hotspots": hotspots()})
+                t = (q.get("t") or [""])[0]
+                return self.send_json({"hotspots": hotspots(t or None),
+                                       **({"bucket": t} if t else {})})
             if u.path == "/api/gdeltsearch":
                 return self.send_json({"items": gdelt_search((q.get("q") or [""])[0])})
             if u.path == "/api/bases":

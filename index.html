@@ -26,6 +26,7 @@
   button{background:#1c2737;color:var(--txt);border:1px solid var(--line);border-radius:8px;
     padding:6px 12px;cursor:pointer;font-size:13px}
   button:hover{background:#243349}
+  #btnAlerts.on{background:#1d4ed8;border-color:#1d4ed8;color:#fff}
   #clock{font-variant-numeric:tabular-nums;color:var(--muted);white-space:nowrap}
 
   .ticker{overflow:hidden;border-bottom:1px solid var(--line);background:#0d1420;position:relative}
@@ -70,6 +71,10 @@
   #newsTools{padding:8px 10px;border-bottom:1px solid var(--line);display:flex;flex-direction:column;gap:7px}
   #newsSearch{background:var(--panel2);border:1px solid var(--line);border-radius:8px;
     color:var(--txt);padding:7px 10px;font-size:13px;width:100%}
+  #watchRow{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+  #watchInput{background:var(--panel2);border:1px solid var(--line);border-radius:8px;
+    color:var(--txt);padding:7px 10px;font-size:13px;flex:1;min-width:150px}
+  #watchChips{flex:2}
   .chips{display:flex;flex-wrap:wrap;gap:5px}
   .chip{font-size:11px;padding:3px 8px;border-radius:999px;border:1px solid var(--line);
     color:var(--muted);cursor:pointer;background:transparent}
@@ -101,6 +106,14 @@
     border-bottom:1px solid var(--line);font-size:12.5px}
   .crime-row b{font-variant-numeric:tabular-nums}
 
+  /* avisos críticos: toasts fixed bottom-right */
+  #toasts{position:fixed;right:14px;bottom:14px;z-index:1200;display:flex;flex-direction:column;
+    gap:8px;max-width:340px}
+  .toast{background:rgba(13,20,32,.95);border:1px solid var(--line);border-left:3px solid var(--acc);
+    border-radius:10px;padding:9px 12px;font-size:12.5px;box-shadow:0 4px 14px rgba(0,0,0,.45)}
+  .toast b{display:block;margin-bottom:2px}
+  .toast .body{color:var(--muted)}
+
   #mapWrap{position:relative;border-radius:12px;overflow:hidden;border:1px solid var(--line)}
   #map{position:absolute;inset:0;background:#0a0e14}
   .map-ctl{position:absolute;top:10px;right:10px;z-index:800;background:rgba(13,20,32,.92);
@@ -111,6 +124,12 @@
   .legend{position:absolute;bottom:14px;left:10px;z-index:800;background:rgba(13,20,32,.92);
     border:1px solid var(--line);border-radius:10px;padding:8px 11px;font-size:11.5px;color:var(--muted)}
   .legend i{display:inline-block;width:9px;height:9px;border-radius:50%;margin:0 4px 0 10px}
+  .map-timeline{position:absolute;bottom:14px;left:50%;transform:translateX(-50%);z-index:800;
+    background:rgba(13,20,32,.92);border:1px solid var(--line);border-radius:10px;padding:7px 12px;
+    display:flex;gap:10px;align-items:center;font-size:12px;backdrop-filter:blur(4px)}
+  .map-timeline input[type=range]{width:200px;accent-color:#ef4444;cursor:pointer}
+  .map-timeline .hour{color:var(--txt);font-weight:600;min-width:76px;text-align:center;font-variant-numeric:tabular-nums}
+  .map-timeline button{padding:4px 10px;font-size:12px}
   .plane{filter:drop-shadow(0 1px 2px rgba(0,0,0,.6))}
   .leaflet-popup-content-wrapper,.leaflet-popup-tip{background:#111827;color:var(--txt)}
   .leaflet-popup-content{margin:10px 12px;font-size:12.5px}
@@ -138,113 +157,139 @@
     main{grid-template-columns:1fr;height:auto}
     #mapWrap{height:62vh}
     .panel{max-height:420px}
+    .map-timeline{bottom:56px} /* no pisa la leyenda de tipos de foco */
   }
 </style>
 </head>
 <body>
 
 <header>
-  <h1>🌍 Sala de Situación</h1>
-  <span class="pill" id="statusPill">conectando…</span>
+  <h1 data-i18n="titleApp">🌍 Sala de Situación</h1>
+  <span class="pill" id="statusPill" data-i18n="statusConnecting">conectando…</span>
   <span class="grow"></span>
   <span id="clock"></span>
-  <button id="btnRefresh" title="Actualizar todo">⟳ Actualizar</button>
+  <button id="btnLang" data-i18n-title="langBtnTitle" title="Cambiar idioma (ES ↔ EN)">ES|EN</button>
+  <button id="btnAlerts" data-i18n="alertsOff" data-i18n-title="alertsOffTitle" title="Activar avisos críticos: sismos M6+ y CVE CVSS 9+">🔕 Avisos</button>
+  <button id="btnRefresh" data-i18n="btnRefresh" data-i18n-title="btnRefreshTitle" title="Actualizar todo">⟳ Actualizar</button>
 </header>
 
 <div class="ticker"><div class="ticker-track" id="tickerTrack">
-  <span class="tick-item" style="color:var(--muted)">cargando cotizaciones…</span>
+  <span class="tick-item" style="color:var(--muted)" data-i18n="loadingQuotes">cargando cotizaciones…</span>
 </div></div>
-<div class="weatherbar" id="weatherBar"><span style="color:var(--muted)">cargando clima…</span></div>
+<div class="weatherbar" id="weatherBar"><span style="color:var(--muted)" data-i18n="loadingWeather">cargando clima…</span></div>
 
-<div class="banner" id="proxyBanner">⚠️ Modo sin servidor: ejecutá <b>python3 serve.py</b> en la carpeta del panel para
+<div class="banner" id="proxyBanner" data-i18n-html="proxyBanner">⚠️ Modo sin servidor: ejecutá <b>python3 serve.py</b> en la carpeta del panel para
 activar cotizaciones y vuelos en vivo. Las noticias y el radar de tormentas funcionan igual.</div>
 
 <main>
   <section class="panel">
-    <h2>📰 Cartelera mundial <span class="grow"></span><button id="btnNews" title="Actualizar noticias">⟳</button></h2>
+    <h2><span data-i18n="panelNews">📰 Cartelera mundial</span> <span class="grow"></span><button id="btnNews" data-i18n-title="newsRefreshTitle" title="Actualizar noticias">⟳</button></h2>
     <div id="newsTabs">
-      <button class="tab on" data-tab="news">📰 Noticias</button>
-      <button class="tab" data-tab="cyber">🛡️ Ciber</button>
-      <button class="tab" data-tab="world">🌍 Mundo</button>
-      <button class="tab" data-tab="tweets">📣 Tuits</button>
+      <button class="tab on" data-tab="news" data-i18n="tabNews">📰 Noticias</button>
+      <button class="tab" data-tab="cyber" data-i18n="tabCyber">🛡️ Ciber</button>
+      <button class="tab" data-tab="world" data-i18n="tabWorld">🌍 Mundo</button>
+      <button class="tab" data-tab="space" data-i18n="tabSpace">🚀 Espacio</button>
+      <button class="tab" data-tab="tweets" data-i18n="tabTweets">📣 Tuits</button>
     </div>
     <div id="newsTools">
-      <input id="newsSearch" type="search" placeholder="Buscar: ucrania, gaza, tormenta…">
+      <input id="newsSearch" type="search" data-i18n-placeholder="searchPlaceholder" placeholder="Buscar: ucrania, gaza, tormenta…">
+      <div id="watchRow">
+        <input id="watchInput" type="text" data-i18n-placeholder="watchPlaceholder" placeholder="⭐ países: agregá uno (Enter)">
+        <div class="chips" id="watchChips"></div>
+      </div>
       <div class="chips" id="feedChips"></div>
     </div>
-    <div class="scroll" id="newsList"><div class="empty">cargando noticias…</div></div>
+    <div class="scroll" id="newsList"><div class="empty" data-i18n="loadingNews">cargando noticias…</div></div>
     <div class="scroll" id="tweetsPane" style="display:none">
-      <div class="bsky-head">📣 Bluesky — medios tech <span class="note">(en vivo)</span>
-        <button id="btnBsky" title="Actualizar">⟳</button></div>
-      <div id="bskyList"><div class="empty">cargando…</div></div>
-      <div class="bsky-head">𝕏 Widgets de X <span class="note">(X a veces limita; si quedan vacíos, abrí los enlaces)</span></div>
+      <div class="bsky-head"><span data-i18n="bskyTech">📣 Bluesky — medios tech</span> <span class="note" data-i18n="live">(en vivo)</span>
+        <button id="btnBsky" data-i18n-title="refreshTitle" title="Actualizar">⟳</button></div>
+      <div id="bskyList"><div class="empty" data-i18n="loading">cargando…</div></div>
+      <div class="bsky-head"><span data-i18n="xWidgets">𝕏 Widgets de X</span> <span class="note" data-i18n="xWidgetsNote">(X a veces limita; si quedan vacíos, abrí los enlaces)</span></div>
       <div id="tweetsWidgets"></div>
-      <div class="tweet-links">Perfiles de X:
+      <div class="tweet-links"><span data-i18n="xProfiles">Perfiles de X:</span>
         <a href="https://x.com/elonmusk" target="_blank" rel="noopener">@elonmusk</a>
         <a href="https://x.com/sama" target="_blank" rel="noopener">@sama</a>
         <a href="https://x.com/paulg" target="_blank" rel="noopener">@paulg</a>
       </div>
     </div>
     <div class="scroll" id="cyberPane" style="display:none">
-      <div class="bsky-head">🛡️ Vulnerabilidades (CVE) <span class="note">(NVD · GitHub · CIRCL)</span>
-        <button id="btnCyber" title="Actualizar">⟳</button></div>
-      <div id="cveList"><div class="empty">cargando CVEs…</div></div>
+      <div class="bsky-head"><span data-i18n="cyberTitle">🛡️ Vulnerabilidades (CVE)</span> <span class="note">(NVD · GitHub · CIRCL)</span>
+        <button id="btnCyber" data-i18n-title="refreshTitle" title="Actualizar">⟳</button></div>
+      <div id="cveList"><div class="empty" data-i18n="loadingCves">cargando CVEs…</div></div>
     </div>
     <div class="scroll" id="worldPane" style="display:none">
-      <div class="bsky-head">🌍 Indicadores globales <span class="note">(Banco Mundial · OWID)</span>
-        <button id="btnWorld" title="Actualizar">⟳</button></div>
-      <div id="worldStats"><div class="empty">cargando…</div></div>
-      <div class="bsky-head">💰 Gasto militar <span class="note">(Banco Mundial · último año disponible)</span></div>
-      <div id="milSpendBox"><div class="empty">cargando…</div></div>
-      <div class="bsky-head">☀️ Clima espacial <span class="note">(NOAA SWPC)</span></div>
-      <div id="spaceBox"><div class="empty">cargando…</div></div>
-      <div class="bsky-head">🌊 Estado del mar <span class="note">(Open-Meteo · puertos)</span></div>
-      <div id="marineBox"><div class="empty">cargando…</div></div>
-      <div class="bsky-head">🚨 Crímenes y robos <span class="note">(police.uk · Londres)</span></div>
-      <div id="crimeBox"><div class="empty">cargando…</div></div>
+      <div class="bsky-head"><span data-i18n="worldTitle">🌍 Indicadores globales</span> <span class="note" data-i18n="worldNote">(Banco Mundial · OWID)</span>
+        <button id="btnWorld" data-i18n-title="refreshTitle" title="Actualizar">⟳</button></div>
+      <div id="worldStats"><div class="empty" data-i18n="loading">cargando…</div></div>
+      <div class="bsky-head"><span data-i18n="milTitle">💰 Gasto militar</span> <span class="note" data-i18n="milNote">(Banco Mundial · último año disponible)</span></div>
+      <div id="milSpendBox"><div class="empty" data-i18n="loading">cargando…</div></div>
+      <div class="bsky-head">💱 USD/ARS <span class="note">(dolarapi.com)</span></div>
+      <div id="fxBox"><div class="empty" data-i18n="loading">cargando…</div></div>
+      <div class="bsky-head"><span data-i18n="spaceWeatherTitle">☀️ Clima espacial</span> <span class="note">(NOAA SWPC)</span></div>
+      <div id="spaceBox"><div class="empty" data-i18n="loading">cargando…</div></div>
+      <div class="bsky-head"><span data-i18n="marineTitle">🌊 Estado del mar</span> <span class="note" data-i18n="marineNote">(Open-Meteo · puertos)</span></div>
+      <div id="marineBox"><div class="empty" data-i18n="loading">cargando…</div></div>
+      <div class="bsky-head"><span data-i18n="crimeTitle">🚨 Crímenes y robos</span> <span class="note" data-i18n="crimeNote">(police.uk · Londres)</span></div>
+      <div id="crimeBox"><div class="empty" data-i18n="loading">cargando…</div></div>
     </div>
+    <section id="tab-space" class="scroll" style="display:none">
+      <div class="bsky-head"><span data-i18n="spaceLaunchTitle">🚀 Lanzamientos</span> <span class="note" data-i18n="spaceLaunchNote">(Launch Library 2 · próximos)</span>
+        <button id="btnSpace" data-i18n-title="refreshTitle" title="Actualizar">⟳</button></div>
+      <div id="launchList"><div class="empty" data-i18n="loadingLaunches">cargando lanzamientos…</div></div>
+      <div class="bsky-head"><span data-i18n="spaceSolarTitle">🌞 Actividad solar</span> <span class="note" data-i18n="spaceSolarNote">(NASA DONKI · últimos 7 días)</span></div>
+      <div id="donkiList"><div class="empty" data-i18n="loading">cargando…</div></div>
+      <div class="bsky-head"><span data-i18n="spaceAuroraTitle">🌌 Aurora</span> <span class="note" data-i18n="spaceAuroraNote">(NOAA OVATION · celdas de 5°)</span></div>
+      <div id="auroraBox"><div class="empty" data-i18n="loading">cargando…</div></div>
+    </section>
   </section>
 
   <section id="mapWrap">
     <div id="map"></div>
     <div class="map-ctl">
-      <label><input type="checkbox" id="lyConflicts" checked> 🔥 Focos de conflicto <span class="note" id="conflictCount"></span></label>
-      <label><input type="checkbox" id="lyFlights"> ✈️ Aviones en vuelo <span class="note" id="flightCount"></span></label>
-      <label><input type="checkbox" id="lyRadar"> 🌧️ Radar de tormentas <span class="note" id="radarTime"></span></label>
-      <label><input type="checkbox" id="lyGoes"> 📡 Satélites IR en vivo <span class="note" id="goesInfo"></span></label>
-      <label><input type="checkbox" id="lyViirs"> 🌤️ Color real VIIRS <span class="note" id="viirsInfo"></span></label>
-      <label><input type="checkbox" id="lyQuakes"> 🌎 Terremotos <span class="note" id="quakeCount"></span></label>
-      <label><input type="checkbox" id="lyNature"> 🌋 Eventos naturales <span class="note" id="natureCount"></span></label>
-      <label><input type="checkbox" id="lyIss"> 🛰️ Estación ISS</label>
-      <label><input type="checkbox" id="lyAttacks"> 🦠 Ataques cibernéticos <span class="note" id="attackCount"></span></label>
-      <label><input type="checkbox" id="lyBases"> 🎖️ Bases militares <span class="note" id="baseCount"></span></label>
-      <label><input type="checkbox" id="lyShips"> 🚢 Barcos AIS <span class="note" id="shipCount"></span></label>
-      <label title="OpenSky no etiqueta militares: filtra por callsign (heurística)"><input type="checkbox" id="milFlightsOnly"> 🎖️ Solo militares</label>
-      <span class="note">Arrastrá el mapa para actualizar aviones.</span>
+      <label><input type="checkbox" id="lyConflicts" checked> <span data-i18n="mapConflicts">🔥 Focos de conflicto</span> <span class="note" id="conflictCount"></span></label>
+      <label><input type="checkbox" id="lyFlights"> <span data-i18n="mapFlights">✈️ Aviones en vuelo</span> <span class="note" id="flightCount"></span></label>
+      <label><input type="checkbox" id="lyRadar"> <span data-i18n="mapRadar">🌧️ Radar de tormentas</span> <span class="note" id="radarTime"></span></label>
+      <label><input type="checkbox" id="lyGoes"> <span data-i18n="mapGoes">📡 Satélites IR en vivo</span> <span class="note" id="goesInfo"></span></label>
+      <label><input type="checkbox" id="lyViirs"> <span data-i18n="mapViirs">🌤️ Color real VIIRS</span> <span class="note" id="viirsInfo"></span></label>
+      <label><input type="checkbox" id="lyQuakes"> <span data-i18n="mapQuakes">🌎 Terremotos</span> <span class="note" id="quakeCount"></span></label>
+      <label><input type="checkbox" id="lyNature"> <span data-i18n="mapNature">🌋 Eventos naturales</span> <span class="note" id="natureCount"></span></label>
+      <label><input type="checkbox" id="lyIss"> <span data-i18n="mapIss">🛰️ Estación ISS</span></label>
+      <label><input type="checkbox" id="lyAttacks"> <span data-i18n="mapAttacks">🦠 Ataques cibernéticos</span> <span class="note" id="attackCount"></span></label>
+      <label><input type="checkbox" id="lyBases"> <span data-i18n="mapBases">🎖️ Bases militares</span> <span class="note" id="baseCount"></span></label>
+      <label><input type="checkbox" id="lyShips"> <span data-i18n="mapShips">🚢 Barcos AIS</span> <span class="note" id="shipCount"></span></label>
+      <label data-i18n-title="mapMilOnlyTitle" title="OpenSky no etiqueta militares: filtra por callsign (heurística)"><input type="checkbox" id="milFlightsOnly"> <span data-i18n="mapMilOnly">🎖️ Solo militares</span></label>
+      <span class="note" data-i18n="mapDragNote">Arrastrá el mapa para actualizar aviones.</span>
     </div>
     <div class="legend">
-      <b>Tipos de foco</b>
-      <i style="background:#ef4444"></i>guerra
-      <i style="background:#f59e0b"></i>político/social
-      <i style="background:#a78bfa"></i>desastre natural
+      <b data-i18n="legendTitle">Tipos de foco</b>
+      <i style="background:#ef4444"></i><span data-i18n="legendWar">guerra</span>
+      <i style="background:#f59e0b"></i><span data-i18n="legendPol">político/social</span>
+      <i style="background:#a78bfa"></i><span data-i18n="legendNat">desastre natural</span>
+    </div>
+    <div class="map-timeline" id="hotspotTimeline" data-i18n-title="tlTitle" title="Timeline 48 h: cada posición del slider es una hora hacia atrás">
+      <input type="range" id="hotspotSlider" min="0" max="47" value="0">
+      <span class="hour" id="hotspotHour" data-i18n="btnFull48">48h completo</span>
+      <button id="btnFull48" data-i18n="btnFull48" data-i18n-title="btnFull48Title" title="Volver al snapshot de las últimas 48 h">48h completo</button>
     </div>
   </section>
 
   <section class="panel">
-    <h2>📈 Cotizaciones <span class="grow"></span><button id="btnQuotes" title="Actualizar cotizaciones">⟳</button></h2>
-    <div class="scroll" id="quoteList"><div class="empty">cargando…</div></div>
+    <h2><span data-i18n="panelQuotes">📈 Cotizaciones</span> <span class="grow"></span><button id="btnQuotes" data-i18n-title="quotesRefreshTitle" title="Actualizar cotizaciones">⟳</button></h2>
+    <div class="scroll" id="quoteList"><div class="empty" data-i18n="loading">cargando…</div></div>
   </section>
 </main>
 
 <footer>
-  <span>Fuentes: BBC Mundo · Clarín · DW · France24 · NYT · NPR · Al Jazeera · TechCrunch · The Verge · Ars Technica · Hacker News · Xataka</span>
-  <span>Ciber: The Hacker News · SecurityWeek · BleepingComputer · Krebs · CISA · NIST · Project Zero · Schneier</span>
-  <span>Militar: Naval News · Defense News · Aviation Week · Bases: OpenStreetMap/Overpass · Barcos: AIS (aisstream.io) · Gasto: Banco Mundial</span>
-  <span>CVE: NVD · GitHub Advisories · CIRCL · Ataques: abuse.ch + Spamhaus · Indicadores: Banco Mundial + OWID · Crímenes: police.uk</span>
-  <span>Vuelos: OpenSky · Sismos: USGS · ISS: WhereTheISS · Radar: RainViewer · Satélites: NASA GIBS · Eventos naturales: NASA EONET/FIRMS · Aire/Mar: Open-Meteo · Espacio: NOAA SWPC · GDELT · Clima: Open-Meteo · Cotizaciones: Yahoo Finance</span>
+  <span data-i18n="footerSources">Fuentes: BBC Mundo · Clarín · DW · France24 · NYT · NPR · Al Jazeera · TechCrunch · The Verge · Ars Technica · Hacker News · Xataka · SpaceNews</span>
+  <span data-i18n="footerCyber">Ciber: The Hacker News · SecurityWeek · BleepingComputer · Krebs · CISA · NIST · Project Zero · Schneier</span>
+  <span data-i18n="footerMil">Militar: Naval News · Defense News · Aviation Week · Bases: OpenStreetMap/Overpass · Barcos: AIS (aisstream.io) · Gasto: Banco Mundial</span>
+  <span data-i18n="footerCve">CVE: NVD · GitHub Advisories · CIRCL · Ataques: abuse.ch + Spamhaus · Indicadores: Banco Mundial + OWID · Crímenes: police.uk</span>
+  <span data-i18n="footerTech">Vuelos: OpenSky · Sismos: USGS · ISS: WhereTheISS · Radar: RainViewer · Satélites: NASA GIBS · Eventos naturales: NASA EONET/FIRMS · Aire/Mar: Open-Meteo · Espacio: NOAA SWPC · Lanzamientos: Launch Library 2 · Actividad solar: NASA DONKI · Aurora: NOAA OVATION · GDELT · Clima: Open-Meteo · Cotizaciones: Yahoo Finance · Divisas: dolarapi</span>
   <span class="grow" style="flex:1"></span>
   <span id="lastUpdate"></span>
 </footer>
+
+<div id="toasts"></div>
 
 <script>
 "use strict";
@@ -256,14 +301,415 @@ async function api(path, opts){
   if(!r.ok) throw new Error("HTTP "+r.status);
   return r.json();
 }
+
+/* ============ i18n EN/ES ============ */
+/* Solo chrome de la UI (títulos, pestañas, botones, empty-states, labels de
+   popups estáticos). Los datos (titulares, nombres de país del servidor, feeds)
+   NO se traducen. t(k) nunca devuelve undefined: EN → ES → key. */
+const I18N = {
+  es: {
+    docTitle:"Sala de Situación Global — Panel Pentagon",
+    titleApp:"🌍 Sala de Situación",
+    statusConnecting:"conectando…",
+    pillLive:"● datos en vivo",
+    pillLimited:"○ modo limitado",
+    alertsOn:"🔔 Avisos ✓",
+    alertsOff:"🔕 Avisos",
+    alertsOnTitle:"Avisos activos: sismos M6+ y CVE CVSS 9+ (click para desactivar)",
+    alertsOffTitle:"Activar avisos críticos: sismos M6+ y CVE CVSS 9+",
+    langBtnTitle:"Cambiar idioma (ES ↔ EN)",
+    btnRefresh:"⟳ Actualizar",
+    btnRefreshTitle:"Actualizar todo",
+    loadingQuotes:"cargando cotizaciones…",
+    loadingWeather:"cargando clima…",
+    proxyBanner:"⚠️ Modo sin servidor: ejecutá <b>python3 serve.py</b> en la carpeta del panel para activar cotizaciones y vuelos en vivo. Las noticias y el radar de tormentas funcionan igual.",
+    panelNews:"📰 Cartelera mundial",
+    newsRefreshTitle:"Actualizar noticias",
+    tabNews:"📰 Noticias",
+    tabCyber:"🛡️ Ciber",
+    tabWorld:"🌍 Mundo",
+    tabSpace:"🚀 Espacio",
+    tabTweets:"📣 Tuits",
+    searchPlaceholder:"Buscar: ucrania, gaza, tormenta…",
+    watchPlaceholder:"⭐ países: agregá uno (Enter)",
+    loadingNews:"cargando noticias…",
+    bskyTech:"📣 Bluesky — medios tech",
+    live:"(en vivo)",
+    refreshTitle:"Actualizar",
+    loading:"cargando…",
+    xWidgets:"𝕏 Widgets de X",
+    xWidgetsNote:"(X a veces limita; si quedan vacíos, abrí los enlaces)",
+    xProfiles:"Perfiles de X:",
+    cyberTitle:"🛡️ Vulnerabilidades (CVE)",
+    loadingCves:"cargando CVEs…",
+    worldTitle:"🌍 Indicadores globales",
+    worldNote:"(Banco Mundial · OWID)",
+    milTitle:"💰 Gasto militar",
+    milNote:"(Banco Mundial · último año disponible)",
+    spaceWeatherTitle:"☀️ Clima espacial",
+    marineTitle:"🌊 Estado del mar",
+    marineNote:"(Open-Meteo · puertos)",
+    crimeTitle:"🚨 Crímenes y robos",
+    crimeNote:"(police.uk · Londres)",
+    spaceLaunchTitle:"🚀 Lanzamientos",
+    spaceLaunchNote:"(Launch Library 2 · próximos)",
+    loadingLaunches:"cargando lanzamientos…",
+    spaceSolarTitle:"🌞 Actividad solar",
+    spaceSolarNote:"(NASA DONKI · últimos 7 días)",
+    spaceAuroraTitle:"🌌 Aurora",
+    spaceAuroraNote:"(NOAA OVATION · celdas de 5°)",
+    mapConflicts:"🔥 Focos de conflicto",
+    mapFlights:"✈️ Aviones en vuelo",
+    mapRadar:"🌧️ Radar de tormentas",
+    mapGoes:"📡 Satélites IR en vivo",
+    mapViirs:"🌤️ Color real VIIRS",
+    mapQuakes:"🌎 Terremotos",
+    mapNature:"🌋 Eventos naturales",
+    mapIss:"🛰️ Estación ISS",
+    mapAttacks:"🦠 Ataques cibernéticos",
+    mapBases:"🎖️ Bases militares",
+    mapShips:"🚢 Barcos AIS",
+    mapMilOnly:"🎖️ Solo militares",
+    mapMilOnlyTitle:"OpenSky no etiqueta militares: filtra por callsign (heurística)",
+    mapDragNote:"Arrastrá el mapa para actualizar aviones.",
+    legendTitle:"Tipos de foco",
+    legendWar:"guerra",
+    legendPol:"político/social",
+    legendNat:"desastre natural",
+    typeWar:"conflicto armado",
+    typePol:"crisis político/social",
+    typeNat:"desastre natural",
+    tlTitle:"Timeline 48 h: cada posición del slider es una hora hacia atrás",
+    btnFull48:"48h completo",
+    btnFull48Title:"Volver al snapshot de las últimas 48 h",
+    panelQuotes:"📈 Cotizaciones",
+    quotesRefreshTitle:"Actualizar cotizaciones",
+    footerSources:"Fuentes: BBC Mundo · Clarín · DW · France24 · NYT · NPR · Al Jazeera · TechCrunch · The Verge · Ars Technica · Hacker News · Xataka · SpaceNews",
+    footerCyber:"Ciber: The Hacker News · SecurityWeek · BleepingComputer · Krebs · CISA · NIST · Project Zero · Schneier",
+    footerMil:"Militar: Naval News · Defense News · Aviation Week · Bases: OpenStreetMap/Overpass · Barcos: AIS (aisstream.io) · Gasto: Banco Mundial",
+    footerCve:"CVE: NVD · GitHub Advisories · CIRCL · Ataques: abuse.ch + Spamhaus · Indicadores: Banco Mundial + OWID · Crímenes: police.uk",
+    footerTech:"Vuelos: OpenSky · Sismos: USGS · ISS: WhereTheISS · Radar: RainViewer · Satélites: NASA GIBS · Eventos naturales: NASA EONET/FIRMS · Aire/Mar: Open-Meteo · Espacio: NOAA SWPC · Lanzamientos: Launch Library 2 · Actividad solar: NASA DONKI · Aurora: NOAA OVATION · GDELT · Clima: Open-Meteo · Cotizaciones: Yahoo Finance · Divisas: dolarapi",
+    agoS:"hace {n} s",
+    agoMin:"hace {n} min",
+    agoH:"hace {n} h",
+    agoD:"hace {n} días",
+    chipAll:"Todas",
+    chipTech:"💹 Tech/Bolsa",
+    chipCyber:"🛡️ Ciber",
+    chipMil:"🪖 Militar",
+    chipWatch:"⭐ Mis países",
+    watchRemove:"Quitar {w} de la watchlist",
+    updated:"actualizado",
+    noResults:"sin resultados",
+    searchingGdelt:"Buscando en GDELT…",
+    noResultsGdelt:"sin resultados (cartelera + GDELT)",
+    gdeltResults:"GDELT (últimos 7 días) · {n} resultados",
+    errNews:"error cargando noticias",
+    errQuotes:"error cargando cotizaciones",
+    needServer:"Ejecutá <b>python3 serve.py</b>.",
+    needServerCves:"Ejecutá <b>python3 serve.py</b> para ver CVEs.",
+    needServerQuotes:"Ejecutá <b>python3 serve.py</b> para ver cotizaciones en vivo.",
+    needServerSpace:"Ejecutá <b>python3 serve.py</b> para ver el pack Espacio.",
+    noCves:"sin CVEs disponibles",
+    errCves:"error cargando CVEs",
+    statPop:"Población mundial",
+    statLife:"Esperanza de vida",
+    statCo2:"CO₂ emitido/año",
+    statDeaths:"Muertes/año",
+    years:" años",
+    fmtB:" mil M",
+    noData:"sin datos",
+    errIndicators:"error cargando indicadores",
+    noCrime:"sin datos de crímenes",
+    crimeTotal:"Total {m} · Londres",
+    pctGdp:"% PIB",
+    noLaunches:"sin lanzamientos próximos",
+    errLaunches:"error cargando lanzamientos",
+    noSolar:"sin eventos en los últimos 7 días",
+    errSolar:"error cargando actividad solar",
+    noAurora:"sin datos de aurora",
+    auroraNote:"Verde→rojo = probabilidad · círculo más grande = más probabilidad",
+    errAurora:"error cargando aurora",
+    noAlerts:"sin alertas activas",
+    errSpaceWeather:"error cargando clima espacial",
+    quakeAlert:"🌍 Sismo M",
+    quakeAlertBody:"sismo M6+ reportado por USGS",
+    cveAlert:"🔓 CVE crítico",
+    reqServe:"(requiere serve.py)",
+    openskyBusy:"(OpenSky saturado · reintento automático)",
+    planesInView:"({n} en vista)",
+    netRetry:"(error de red · reintento automático)",
+    altLabel:"Altitud:",
+    velLabel:"Vel:",
+    onGround:"🛬 en tierra",
+    inFlight:"✈️ en vuelo",
+    heading:"Rumbo",
+    goesLive:"(3 satélites · en vivo)",
+    depth:"Profundidad:",
+    tsunami:"🌊 posible tsunami",
+    usgsLink:"detalle en USGS ↗",
+    quakeCountN:"({n} sismos M2.5+ · 24h)",
+    issTitle:"🛰️ Estación espacial ISS",
+    issInfo:"Altitud: {a} km · Velocidad: {v} km/h",
+    eclipsed:"🌑 en sombra terrestre",
+    sunlit:"☀️ iluminada por el Sol",
+    sourceLabel:"Fuente:",
+    countryLabel:"País:",
+    typeLabel:"Tipo:",
+    operatorLabel:"Operador:",
+    shipFallback:"Barco",
+    speedLabel:"Velocidad:",
+    noAisKey:"(sin key AIS)",
+    eonetLink:"ver en EONET",
+    fireLabel:"🔥 Fuego (VIIRS)",
+    wind:"viento",
+    noWeather:"clima no disponible",
+    countFixed:"({n} fijos)",
+    countPlaces48:"({n} lugares · GDELT 48h)",
+    countPlacesBucket:"({n} lugares · hace {h} h · GDELT)",
+    countBucketEmpty:"(0 lugares · hace {h} h · GDELT)",
+    hoursAgo:"hace {n} h",
+    hotspotEvents:"{n} eventos de conflicto ({w} · GDELT)",
+    newsBtn:"📰 Ver noticias",
+    koreaExtra:" de Corea",
+    aboutExtra:" sobre {x}",
+    newsBtnOf:"📰 Ver noticias de {c}",
+    tweetsOf:"Tweets de @{u}",
+    bskyLink:"ver en Bluesky",
+    noPosts:"sin posts",
+    errBsky:"error cargando Bluesky",
+    cdPast:"hace {x}",
+    cdFuture:"en {x}",
+    wmo0:"despejado",
+    wmo1:"poco nublado",
+    wmo2:"parcialmente nublado",
+    wmo3:"nublado",
+    wmo45:"niebla",
+    wmo51:"llovizna",
+    wmo56:"aguanieve",
+    wmo61:"lluvia",
+    wmo65:"lluvia fuerte",
+    wmo71:"nieve",
+    wmo75:"nieve fuerte",
+    wmo77:"granos de nieve",
+    wmo80:"chubascos",
+    wmo82:"chubascos fuertes",
+    wmo85:"nevada",
+    wmo95:"tormenta",
+    wmo96:"tormenta con granizo"
+  },
+  en: {
+    docTitle:"Global Situation Room — Pentagon Panel",
+    titleApp:"🌍 Situation Room",
+    statusConnecting:"connecting…",
+    pillLive:"● live data",
+    pillLimited:"○ limited mode",
+    alertsOn:"🔔 Alerts ✓",
+    alertsOff:"🔕 Alerts",
+    alertsOnTitle:"Alerts on: M6+ quakes and CVE CVSS 9+ (click to turn off)",
+    alertsOffTitle:"Turn on critical alerts: M6+ quakes and CVE CVSS 9+",
+    langBtnTitle:"Switch language (EN ↔ ES)",
+    btnRefresh:"⟳ Refresh",
+    btnRefreshTitle:"Refresh everything",
+    loadingQuotes:"loading quotes…",
+    loadingWeather:"loading weather…",
+    proxyBanner:"⚠️ Server-less mode: run <b>python3 serve.py</b> in the panel folder to enable live quotes and flights. News and storm radar still work.",
+    panelNews:"📰 World news",
+    newsRefreshTitle:"Refresh news",
+    tabNews:"📰 News",
+    tabCyber:"🛡️ Cyber",
+    tabWorld:"🌍 World",
+    tabSpace:"🚀 Space",
+    tabTweets:"📣 Tweets",
+    searchPlaceholder:"Search: ukraine, gaza, storm…",
+    watchPlaceholder:"⭐ countries: add one (Enter)",
+    loadingNews:"loading news…",
+    bskyTech:"📣 Bluesky — tech media",
+    live:"(live)",
+    refreshTitle:"Refresh",
+    loading:"loading…",
+    xWidgets:"𝕏 X widgets",
+    xWidgetsNote:"(X rate-limits sometimes; if empty, open the links)",
+    xProfiles:"X profiles:",
+    cyberTitle:"🛡️ Vulnerabilities (CVE)",
+    loadingCves:"loading CVEs…",
+    worldTitle:"🌍 Global indicators",
+    worldNote:"(World Bank · OWID)",
+    milTitle:"💰 Military spending",
+    milNote:"(World Bank · latest year available)",
+    spaceWeatherTitle:"☀️ Space weather",
+    marineTitle:"🌊 Sea state",
+    marineNote:"(Open-Meteo · ports)",
+    crimeTitle:"🚨 Crime & theft",
+    crimeNote:"(police.uk · London)",
+    spaceLaunchTitle:"🚀 Launches",
+    spaceLaunchNote:"(Launch Library 2 · upcoming)",
+    loadingLaunches:"loading launches…",
+    spaceSolarTitle:"🌞 Solar activity",
+    spaceSolarNote:"(NASA DONKI · last 7 days)",
+    spaceAuroraTitle:"🌌 Aurora",
+    spaceAuroraNote:"(NOAA OVATION · 5° cells)",
+    mapConflicts:"🔥 Conflict hotspots",
+    mapFlights:"✈️ Planes in flight",
+    mapRadar:"🌧️ Storm radar",
+    mapGoes:"📡 Live IR satellites",
+    mapViirs:"🌤️ VIIRS true color",
+    mapQuakes:"🌎 Earthquakes",
+    mapNature:"🌋 Natural events",
+    mapIss:"🛰️ ISS station",
+    mapAttacks:"🦠 Cyberattacks",
+    mapBases:"🎖️ Military bases",
+    mapShips:"🚢 AIS ships",
+    mapMilOnly:"🎖️ Military only",
+    mapMilOnlyTitle:"OpenSky doesn't tag military aircraft: filters by callsign (heuristic)",
+    mapDragNote:"Drag the map to refresh planes.",
+    legendTitle:"Hotspot types",
+    legendWar:"war",
+    legendPol:"political/social",
+    legendNat:"natural disaster",
+    typeWar:"armed conflict",
+    typePol:"political/social crisis",
+    typeNat:"natural disaster",
+    tlTitle:"48h timeline: each slider position is one hour back",
+    btnFull48:"48h full",
+    btnFull48Title:"Back to the last-48h snapshot",
+    panelQuotes:"📈 Quotes",
+    quotesRefreshTitle:"Refresh quotes",
+    footerSources:"Sources: BBC Mundo · Clarín · DW · France24 · NYT · NPR · Al Jazeera · TechCrunch · The Verge · Ars Technica · Hacker News · Xataka · SpaceNews",
+    footerCyber:"Cyber: The Hacker News · SecurityWeek · BleepingComputer · Krebs · CISA · NIST · Project Zero · Schneier",
+    footerMil:"Military: Naval News · Defense News · Aviation Week · Bases: OpenStreetMap/Overpass · Ships: AIS (aisstream.io) · Spend: World Bank",
+    footerCve:"CVE: NVD · GitHub Advisories · CIRCL · Attacks: abuse.ch + Spamhaus · Indicators: World Bank + OWID · Crimes: police.uk",
+    footerTech:"Flights: OpenSky · Quakes: USGS · ISS: WhereTheISS · Radar: RainViewer · Satellites: NASA GIBS · Natural events: NASA EONET/FIRMS · Air/Sea: Open-Meteo · Space: NOAA SWPC · Launches: Launch Library 2 · Solar activity: NASA DONKI · Aurora: NOAA OVATION · GDELT · Weather: Open-Meteo · Quotes: Yahoo Finance · FX: dolarapi",
+    agoS:"{n}s ago",
+    agoMin:"{n}min ago",
+    agoH:"{n}h ago",
+    agoD:"{n}d ago",
+    chipAll:"All",
+    chipTech:"💹 Tech/Markets",
+    chipCyber:"🛡️ Cyber",
+    chipMil:"🪖 Military",
+    chipWatch:"⭐ My countries",
+    watchRemove:"Remove {w} from watchlist",
+    updated:"updated",
+    noResults:"no results",
+    searchingGdelt:"Searching GDELT…",
+    noResultsGdelt:"no results (feeds + GDELT)",
+    gdeltResults:"GDELT (last 7 days) · {n} results",
+    errNews:"error loading news",
+    errQuotes:"error loading quotes",
+    needServer:"Run <b>python3 serve.py</b>.",
+    needServerCves:"Run <b>python3 serve.py</b> to see CVEs.",
+    needServerQuotes:"Run <b>python3 serve.py</b> for live quotes.",
+    needServerSpace:"Run <b>python3 serve.py</b> for the Space pack.",
+    noCves:"no CVEs available",
+    errCves:"error loading CVEs",
+    statPop:"World population",
+    statLife:"Life expectancy",
+    statCo2:"CO₂ emitted/yr",
+    statDeaths:"Deaths/yr",
+    years:" years",
+    fmtB:" B",
+    noData:"no data",
+    errIndicators:"error loading indicators",
+    noCrime:"no crime data",
+    crimeTotal:"Total {m} · London",
+    pctGdp:"% GDP",
+    noLaunches:"no upcoming launches",
+    errLaunches:"error loading launches",
+    noSolar:"no events in the last 7 days",
+    errSolar:"error loading solar activity",
+    noAurora:"no aurora data",
+    auroraNote:"Green→red = probability · bigger circle = higher probability",
+    errAurora:"error loading aurora",
+    noAlerts:"no active alerts",
+    errSpaceWeather:"error loading space weather",
+    quakeAlert:"🌍 Quake M",
+    quakeAlertBody:"M6+ quake reported by USGS",
+    cveAlert:"🔓 Critical CVE",
+    reqServe:"(requires serve.py)",
+    openskyBusy:"(OpenSky saturated · auto-retry)",
+    planesInView:"({n} in view)",
+    netRetry:"(network error · auto-retry)",
+    altLabel:"Alt:",
+    velLabel:"Speed:",
+    onGround:"🛬 on ground",
+    inFlight:"✈️ in flight",
+    heading:"Heading",
+    goesLive:"(3 satellites · live)",
+    depth:"Depth:",
+    tsunami:"🌊 possible tsunami",
+    usgsLink:"details on USGS ↗",
+    quakeCountN:"({n} quakes M2.5+ · 24h)",
+    issTitle:"🛰️ ISS space station",
+    issInfo:"Altitude: {a} km · Speed: {v} km/h",
+    eclipsed:"🌑 in Earth's shadow",
+    sunlit:"☀️ sunlit",
+    sourceLabel:"Source:",
+    countryLabel:"Country:",
+    typeLabel:"Type:",
+    operatorLabel:"Operator:",
+    shipFallback:"Ship",
+    speedLabel:"Speed:",
+    noAisKey:"(no AIS key)",
+    eonetLink:"view on EONET",
+    fireLabel:"🔥 Fire (VIIRS)",
+    wind:"wind",
+    noWeather:"weather unavailable",
+    countFixed:"({n} fixed)",
+    countPlaces48:"({n} places · GDELT 48h)",
+    countPlacesBucket:"({n} places · {h}h ago · GDELT)",
+    countBucketEmpty:"(0 places · {h}h ago · GDELT)",
+    hoursAgo:"{n}h ago",
+    hotspotEvents:"{n} conflict events ({w} · GDELT)",
+    newsBtn:"📰 View news",
+    koreaExtra:" about Korea",
+    aboutExtra:" about {x}",
+    newsBtnOf:"📰 View news from {c}",
+    tweetsOf:"Tweets from @{u}",
+    bskyLink:"view on Bluesky",
+    noPosts:"no posts",
+    errBsky:"error loading Bluesky",
+    cdPast:"{x} ago",
+    cdFuture:"in {x}",
+    wmo0:"clear",
+    wmo1:"mainly clear",
+    wmo2:"partly cloudy",
+    wmo3:"overcast",
+    wmo45:"fog",
+    wmo51:"drizzle",
+    wmo56:"freezing drizzle",
+    wmo61:"rain",
+    wmo65:"heavy rain",
+    wmo71:"snow",
+    wmo75:"heavy snow",
+    wmo77:"snow grains",
+    wmo80:"showers",
+    wmo82:"heavy showers",
+    wmo85:"snowfall",
+    wmo95:"thunderstorm",
+    wmo96:"thunderstorm with hail"
+  }
+};
+let lang = "es";
+try{ lang = localStorage.getItem("lang") === "en" ? "en" : "es"; }catch(e){}
+function t(k){ return (I18N[lang] && I18N[lang][k]) || I18N.es[k] || k; }
+function applyI18n(){
+  document.title = t("docTitle");
+  document.documentElement.lang = lang;
+  document.querySelectorAll("[data-i18n]").forEach(el=>{ el.textContent = t(el.dataset.i18n); });
+  document.querySelectorAll("[data-i18n-html]").forEach(el=>{ el.innerHTML = t(el.dataset.i18nHtml); });
+  document.querySelectorAll("[data-i18n-title]").forEach(el=>{ el.title = t(el.dataset.i18nTitle); });
+  document.querySelectorAll("[data-i18n-placeholder]").forEach(el=>{ el.placeholder = t(el.dataset.i18nPlaceholder); });
+}
+
 function timeAgo(iso){
   if(!iso) return "";
   const d = new Date(iso), now = Date.now();
   let s = Math.max(0, (now - d.getTime())/1000);
-  if(s < 90) return "hace "+Math.max(1,Math.round(s))+" s";
-  if(s < 5400) return "hace "+Math.round(s/60)+" min";
-  if(s < 86400) return "hace "+Math.round(s/3600)+" h";
-  return "hace "+Math.round(s/86400)+" días";
+  if(s < 90) return t("agoS").replace("{n}", Math.max(1,Math.round(s)));
+  if(s < 5400) return t("agoMin").replace("{n}", Math.round(s/60));
+  if(s < 86400) return t("agoH").replace("{n}", Math.round(s/3600));
+  return t("agoD").replace("{n}", Math.round(s/86400));
 }
 function setPill(cls, txt){ const p=$("#statusPill"); p.className="pill "+cls; p.textContent=txt; }
 
@@ -295,7 +741,8 @@ const FEED_URLS = {
   "Schneier":"https://www.schneier.com/feed/atom/",
   "Naval News":"https://navalnews.com/feed",
   "Defense News":"https://www.defensenews.com/arc/outboundfeeds/rss",
-  "Aviation Week":"https://aviationweek.com/rss.xml"
+  "Aviation Week":"https://aviationweek.com/rss.xml",
+  "SpaceNews":"https://spacenews.com/feed/"
 };
 const TECH_KW = ["tech","tecnología","tecnologia","inteligencia artificial"," ia ","chip","semiconductor","apple","microsoft","nvidia","google","alphabet","meta","amazon","tesla","openai","chatgpt","startup","software","bolsa","mercado","nasdaq","s&p","acción","acciones","stock","ipo","earnings","results","revenue","funding","investor"];
 const CYBER_FEEDS = new Set(["The Hacker News","SecurityWeek","BleepingComputer","Krebs on Security","CISA","NIST","Project Zero","Schneier"]);
@@ -307,16 +754,151 @@ const stripTags = s => String(s??"").replace(/<[^>]*>/g," ").replace(/\s+/g," ")
 /* ============ reloj ============ */
 function tickClock(){
   const d = new Date();
-  $("#clock").textContent = d.toLocaleString("es-AR",{weekday:"short",day:"2-digit",month:"short",hour:"2-digit",minute:"2-digit",second:"2-digit"});
+  $("#clock").textContent = d.toLocaleString(lang==="en"?"en-US":"es-AR",{weekday:"short",day:"2-digit",month:"short",hour:"2-digit",minute:"2-digit",second:"2-digit"});
 }
 setInterval(tickClock,1000); tickClock();
+
+/* ============ watchlist de países ============ */
+let watchlist = [];
+try{ watchlist = JSON.parse(localStorage.getItem("watchlist")||"[]"); }catch(e){}
+if(!Array.isArray(watchlist)) watchlist = [];
+watchlist = watchlist.map(w=>String(w).trim()).filter(Boolean);
+function saveWatchlist(){ localStorage.setItem("watchlist", JSON.stringify(watchlist)); }
+// match case-insensitive: ¿algún término de la watchlist aparece en el texto?
+function watchHit(text){
+  const t = String(text||"").toLowerCase();
+  return watchlist.some(w=>t.includes(w.toLowerCase()));
+}
+function buildWatchUI(){
+  const box = $("#watchChips");
+  box.innerHTML = "";
+  for(const w of watchlist){
+    const c = document.createElement("button");
+    c.className = "chip on";
+    c.textContent = "⭐ "+w+" ✕";
+    c.title = t("watchRemove").replace("{w}", w);
+    c.onclick = ()=>{
+      watchlist = watchlist.filter(x=>x!==w); saveWatchlist();
+      if(!watchlist.length && newsState.feedFilter==="__watch") newsState.feedFilter="__all";
+      buildWatchUI(); buildChips(); renderNews();
+    };
+    box.appendChild(c);
+  }
+}
+function addWatch(){
+  const v = $("#watchInput").value.trim();
+  $("#watchInput").value = "";
+  if(!v || watchlist.some(w=>w.toLowerCase()===v.toLowerCase())) return;
+  watchlist.push(v); saveWatchlist();
+  buildWatchUI(); buildChips(); renderNews();
+}
+$("#watchInput").addEventListener("keydown", e=>{ if(e.key==="Enter") addWatch(); });
+
+/* ============ avisos críticos (always-on) ============ */
+/* Sismos M6+ y CVE CVSS 9+ → toast + Notification del sistema.
+   Timers dedicados, independientes de pestaña/capa. El primer fetch de cada
+   lista solo siembra ids (seed silencioso): nunca notifica histórico. */
+const SEEN_CAP = 200; // ids por lista (FIFO: al desbordar se descartan los más viejos)
+function loadSeen(key){
+  let a = [];
+  try{ a = JSON.parse(localStorage.getItem(key) || "[]"); }catch(e){}
+  if(!Array.isArray(a)) a = [];
+  return a.map(String).filter(Boolean);
+}
+function saveSeen(key, a){
+  if(a.length > SEEN_CAP) a.splice(0, a.length - SEEN_CAP);
+  try{ localStorage.setItem(key, JSON.stringify(a)); }catch(e){}
+}
+let seenQuakes = loadSeen("seenQuakes");
+let seenCves   = loadSeen("seenCves");
+let seededQuakes = false, seededCves = false;
+let alertsOn = false;
+try{ alertsOn = localStorage.getItem("alertsOn") === "1"; }catch(e){}
+function renderAlertsBtn(){
+  const b = $("#btnAlerts");
+  b.textContent = alertsOn ? t("alertsOn") : t("alertsOff");
+  b.classList.toggle("on", alertsOn);
+  b.title = alertsOn ? t("alertsOnTitle") : t("alertsOffTitle");
+}
+$("#btnAlerts").onclick = ()=>{
+  alertsOn = !alertsOn;
+  if(alertsOn && typeof Notification !== "undefined" && Notification.permission === "default"){
+    try{ Notification.requestPermission(); }catch(e){}
+  }
+  try{ localStorage.setItem("alertsOn", alertsOn ? "1" : "0"); }catch(e){}
+  renderAlertsBtn();
+};
+function toast(title, body){
+  const el = document.createElement("div");
+  el.className = "toast";
+  el.innerHTML = "<b>" + esc(title) + "</b><div class=\"body\">" + esc(body) + "</div>";
+  $("#toasts").appendChild(el);
+  setTimeout(()=>el.remove(), 8000); // auto-dismiss a los 8 s
+}
+function notifyCritical(title, body){
+  toast(title, body);
+  try{
+    if(typeof Notification !== "undefined" && Notification.permission === "granted")
+      new Notification(title, { body });
+  }catch(e){ /* el navegador puede tirar: queda solo el toast */ }
+}
+// /api/quakes no trae id: uso el id USGS del final de la url (fallback time+place)
+const quakeId = q => String(q.url||"").split("/").filter(Boolean).pop()
+  || (q.time != null ? q.time + ":" + (q.place||"") : "");
+function checkQuakes(items){
+  if(!seededQuakes){
+    seededQuakes = true; // primer fetch: seed silencioso, nunca notifica histórico
+    for(const q of items){ const id = quakeId(q); if(id && !seenQuakes.includes(id)) seenQuakes.push(id); }
+    saveSeen("seenQuakes", seenQuakes);
+    return;
+  }
+  let changed = false;
+  for(const q of items){
+    const id = quakeId(q);
+    if(!id || seenQuakes.includes(id)) continue;
+    seenQuakes.push(id); changed = true;
+    if(alertsOn && q.mag != null && Number(q.mag) >= 6)
+      notifyCritical(t("quakeAlert") + q.mag, q.place || t("quakeAlertBody"));
+  }
+  if(changed) saveSeen("seenQuakes", seenQuakes);
+}
+function checkCves(items){
+  if(!seededCves){
+    seededCves = true;
+    for(const c of items){ const id = String(c.id||""); if(id && !seenCves.includes(id)) seenCves.push(id); }
+    saveSeen("seenCves", seenCves);
+    return;
+  }
+  let changed = false;
+  for(const c of items){
+    const id = String(c.id||"");
+    if(!id || seenCves.includes(id)) continue;
+    seenCves.push(id); changed = true;
+    const s = Number(c.score);
+    if(alertsOn && Number.isFinite(s) && s >= 9)
+      notifyCritical(t("cveAlert"), id + " · CVSS " + s.toFixed(1) + (c.desc ? " — " + c.desc : ""));
+  }
+  if(changed) saveSeen("seenCves", seenCves);
+}
+async function pollQuakes(){
+  if(!proxyOK) return;
+  try{ checkQuakes((await api("/api/quakes")).quakes || []); }catch(e){}
+}
+async function pollCves(){
+  if(!proxyOK) return;
+  try{ const d = await api("/api/cves"); checkCves(Array.isArray(d) ? d : []); }catch(e){}
+}
+setInterval(pollQuakes, 10*60*1000);
+setInterval(pollCves, 20*60*1000);
+renderAlertsBtn();
 
 /* ============ noticias ============ */
 function buildChips(){
   const box = $("#feedChips");
   const hasGdelt = newsState.all.some(it=>it.feed==="GDELT");
-  const names = [["__all","Todas"],["__tech","💹 Tech/Bolsa"],["__cyber","🛡️ Ciber"],["__mil","🪖 Militar"],
-    ...Object.keys(FEED_URLS).map(n=>[n,n]),
+  const names = [["__all",t("chipAll")],["__tech",t("chipTech")],["__cyber",t("chipCyber")],["__mil",t("chipMil")],
+    ...(watchlist.length ? [["__watch",t("chipWatch")]] : []),
+    ...Object.keys(FEED_URLS).map(n=>[n, n==="SpaceNews" ? "🚀 SpaceNews" : n]),
     ...(hasGdelt ? [["GDELT","🌐 GDELT"]] : [])];
   box.innerHTML = "";
   for(const [val,label] of names){
@@ -360,7 +942,7 @@ async function loadNews(){
   newsState.all = out; newsState.items = out.slice(0,120);
   buildChips();
   renderNews();
-  $("#lastUpdate").textContent = "actualizado "+new Date().toLocaleTimeString("es-AR");
+  $("#lastUpdate").textContent = t("updated")+" "+new Date().toLocaleTimeString(lang==="en"?"en-US":"es-AR");
 }
 function renderNews(){
   const qs = newsState.query.trim().toLowerCase().split("||")
@@ -371,16 +953,17 @@ function renderNews(){
       (newsState.feedFilter==="__tech" && TECH_KW.some(k=>txt.includes(k))) ||
       (newsState.feedFilter==="__cyber" && CYBER_FEEDS.has(it.feed)) ||
       (newsState.feedFilter==="__mil" && MIL_FEEDS.has(it.feed)) ||
+      (newsState.feedFilter==="__watch" && watchHit(txt)) ||
       it.feed===newsState.feedFilter;
     return feedOk && (!qs.length || qs.some(s=>txt.includes(s)));
   }).slice(0,150);
   const box = $("#newsList");
   if(!list.length){
-    if(!qs.length){ box.innerHTML = '<div class="empty">sin resultados</div>'; return; }
+    if(!qs.length){ box.innerHTML = '<div class="empty">'+t("noResults")+'</div>'; return; }
     // la cartelera RSS no tiene nada → buscar en GDELT (último término, inglés)
     clearTimeout(__gfTimer);
     const qG = qs[qs.length - 1];
-    box.innerHTML = '<div class="empty">Buscando en GDELT…</div>';
+    box.innerHTML = '<div class="empty">'+t("searchingGdelt")+'</div>';
     __gfTimer = setTimeout(async ()=>{
       const cur = newsState.query.trim().toLowerCase().split("||").map(s=>s.trim()).filter(Boolean);
       if(cur[cur.length - 1] !== qG) return; // el usuario cambió la búsqueda
@@ -388,15 +971,15 @@ function renderNews(){
         const d = await api("/api/gdeltsearch?q=" + encodeURIComponent(qG));
         const items = d.items || [];
         if(cur[cur.length - 1] !== qG) return;
-        if(!items.length){ box.innerHTML = '<div class="empty">sin resultados (cartelera + GDELT)</div>'; return; }
-        box.innerHTML = '<div class="empty">GDELT (últimos 7 días) · '+items.length+' resultados</div>' +
+        if(!items.length){ box.innerHTML = '<div class="empty">'+t("noResultsGdelt")+'</div>'; return; }
+        box.innerHTML = '<div class="empty">'+t("gdeltResults").replace("{n}", items.length)+'</div>' +
           items.map(it=>`
     <article class="news-item">
       <div class="news-meta"><span class="feed-tag">${esc(it.feed)}</span><span>${esc(timeAgo(it.date))}</span></div>
       <a class="title" href="${esc(it.link)}" target="_blank" rel="noopener">${esc(it.title)}</a>
       ${it.desc?`<p>${esc(it.desc)}</p>`:""}
     </article>`).join("");
-      }catch(e){ box.innerHTML = '<div class="empty">sin resultados</div>'; }
+      }catch(e){ box.innerHTML = '<div class="empty">'+t("noResults")+'</div>'; }
     }, 700);
     return;
   }
@@ -419,7 +1002,7 @@ $("#newsSearch").addEventListener("input", e=>{ newsState.query=e.target.value; 
 $("#btnNews").onclick = ()=>loadNews().catch(console.error);
 
 /* ---- pestañas ---- */
-let tweetsLoaded=false, cyberLoaded=false, worldLoaded=false;
+let tweetsLoaded=false, cyberLoaded=false, worldLoaded=false, spaceLoaded=false;
 function showTab(t){
   document.querySelectorAll("#newsTabs .tab").forEach(b=>b.classList.toggle("on", b.dataset.tab===t));
   $("#newsTools").style.display  = t==="news"   ? "flex"  : "none";
@@ -427,18 +1010,20 @@ function showTab(t){
   $("#tweetsPane").style.display = t==="tweets" ? "block" : "none";
   $("#cyberPane").style.display  = t==="cyber"  ? "block" : "none";
   $("#worldPane").style.display  = t==="world"  ? "block" : "none";
+  $("#tab-space").style.display  = t==="space"  ? "block" : "none";
   if(t==="tweets" && !tweetsLoaded) loadTweets();
   if(t==="cyber"  && !cyberLoaded){ cyberLoaded=true; loadCyber(); }
   if(t==="world"  && !worldLoaded){ worldLoaded=true; loadWorld(); }
+  if(t==="space"  && !spaceLoaded){ spaceLoaded=true; loadSpace(); }
 }
 
 /* ---- Ciber: CVEs ---- */
 async function loadCyber(){
   const box = $("#cveList");
-  if(!proxyOK){ box.innerHTML='<div class="empty">Ejecutá <b>python3 serve.py</b> para ver CVEs.</div>'; return; }
+  if(!proxyOK){ box.innerHTML='<div class="empty">'+t("needServerCves")+'</div>'; return; }
   try{
     const data = await api("/api/cves");
-    if(!Array.isArray(data) || !data.length){ box.innerHTML='<div class="empty">sin CVEs disponibles</div>'; return; }
+    if(!Array.isArray(data) || !data.length){ box.innerHTML='<div class="empty">'+t("noCves")+'</div>'; return; }
     box.innerHTML = data.map(c=>{
       const s = c.score;
       const cls = s==null ? "lo" : s>=7 ? "hi" : s>=4 ? "md" : "lo";
@@ -451,7 +1036,7 @@ async function loadCyber(){
         <p>${esc(c.desc||"")}</p>
       </div>`;
     }).join("");
-  }catch(e){ box.innerHTML='<div class="empty">error cargando CVEs</div>'; }
+  }catch(e){ box.innerHTML='<div class="empty">'+t("errCves")+'</div>'; }
 }
 $("#btnCyber").onclick = ()=>loadCyber();
 
@@ -459,39 +1044,117 @@ $("#btnCyber").onclick = ()=>loadCyber();
 function fmtBig(v){
   if(v==null) return "—";
   const a=Math.abs(v);
-  if(a>=1e9) return (v/1e9).toFixed(1)+" mil M";
+  if(a>=1e9) return (v/1e9).toFixed(1)+t("fmtB");
   if(a>=1e6) return (v/1e6).toFixed(1)+" M";
   if(a>=1e3) return (v/1e3).toFixed(1)+" k";
   return String(Math.round(v));
 }
 async function loadWorld(){
   const box = $("#worldStats"), cbox = $("#crimeBox");
-  box.innerHTML='<div class="empty">cargando…</div>'; cbox.innerHTML='<div class="empty">cargando…</div>';
-  if(!proxyOK){ box.innerHTML='<div class="empty">Ejecutá <b>python3 serve.py</b>.</div>'; return; }
+  box.innerHTML='<div class="empty">'+t("loading")+'</div>'; cbox.innerHTML='<div class="empty">'+t("loading")+'</div>';
+  if(!proxyOK){ box.innerHTML='<div class="empty">'+t("needServer")+'</div>'; return; }
   try{
     const d = await api("/api/global");
     const cards = [];
-    if(d.population)       cards.push(["Población mundial", fmtBig(d.population.value), d.population.year]);
-    if(d.life_expectancy)  cards.push(["Esperanza de vida", d.life_expectancy.value+" años", d.life_expectancy.year]);
-    if(d.co2)              cards.push(["CO₂ emitido/año", fmtBig(d.co2.value)+" t", d.co2.year]);
-    if(d.deaths)           cards.push(["Muertes/año", fmtBig(d.deaths.value), d.deaths.year]);
+    if(d.population)       cards.push([t("statPop"), fmtBig(d.population.value), d.population.year]);
+    if(d.life_expectancy)  cards.push([t("statLife"), d.life_expectancy.value+t("years"), d.life_expectancy.year]);
+    if(d.co2)              cards.push([t("statCo2"), fmtBig(d.co2.value)+" t", d.co2.year]);
+    if(d.deaths)           cards.push([t("statDeaths"), fmtBig(d.deaths.value), d.deaths.year]);
     box.innerHTML = cards.length ? `<div class="stat-grid">${cards.map(c=>`
       <div class="stat-card"><div class="k">${esc(c[0])}</div><div class="v">${esc(c[1])}</div><div class="y">${esc(c[2]||"")}</div></div>`).join("")}</div>`
-      : '<div class="empty">sin datos</div>';
-  }catch(e){ box.innerHTML='<div class="empty">error cargando indicadores</div>'; }
+      : '<div class="empty">'+t("noData")+'</div>';
+  }catch(e){ box.innerHTML='<div class="empty">'+t("errIndicators")+'</div>'; }
   try{
     const c = await api("/api/crime");
-    if(c.error){ cbox.innerHTML='<div class="empty">sin datos de crímenes</div>'; return; }
-    cbox.innerHTML = `<div class="crime-row" style="color:var(--muted)"><span>Total ${esc(c.month)} · Londres</span><b>${c.total}</b></div>` +
+    if(c.error){ cbox.innerHTML='<div class="empty">'+t("noCrime")+'</div>'; return; }
+    cbox.innerHTML = `<div class="crime-row" style="color:var(--muted)"><span>${t("crimeTotal").replace("{m}", esc(c.month))}</span><b>${c.total}</b></div>` +
       (c.categories||[]).map(x=>`<div class="crime-row"><span>${esc(x.name)}</span><b>${x.count}</b></div>`).join("");
   }catch(e){ cbox.innerHTML='<div class="empty">error</div>'; }
-  loadSpace(); loadMarine(); loadMilSpend();
+  loadSpaceWeather(); loadMarine(); loadMilSpend(); loadFx();
 }
 
-/* ---- clima espacial (NOAA) ---- */
+/* ---- USD/ARS (dolarapi) ---- */
+async function loadFx(){
+  const box = $("#fxBox");
+  if(!proxyOK){ box.innerHTML='<div class="empty">'+t("needServer")+'</div>'; return; }
+  try{
+    const d = await api("/api/fx");
+    const rates = d.rates||[];
+    if(!rates.length){ box.innerHTML='<div class="empty">'+t("noData")+'</div>'; return; }
+    const ars = v => v==null ? "—" : Number(v).toLocaleString("es-AR",{maximumFractionDigits:2});
+    box.innerHTML = rates.map(r=>`<div class="crime-row"><span>${esc(r.nombre||r.casa)} <span class="note">${esc(r.fecha||"")}</span></span><b>${ars(r.compra)} / ${ars(r.venta)}</b></div>`).join("");
+  }catch(e){ box.innerHTML='<div class="empty">error</div>'; }
+}
+
+/* ---- Espacio: lanzamientos (LL2) · actividad solar (DONKI) · aurora (OVATION) ---- */
+function countdown(iso){
+  const ts = Date.parse(iso||"");
+  if(isNaN(ts)) return "";
+  let ms = ts - Date.now();
+  const past = ms < 0;
+  if(past) ms = -ms;
+  const d = Math.floor(ms/86400000), h = Math.floor(ms%86400000/3600000);
+  return (past?t("cdPast"):t("cdFuture")).replace("{x}", d+"d "+h+"h");
+}
+function drawAurora(cv, cells, ftime){
+  const dpr = window.devicePixelRatio||1;
+  const w = cv.clientWidth||320, h = cv.clientHeight||170;
+  cv.width=w*dpr; cv.height=h*dpr;
+  const ctx = cv.getContext("2d"); ctx.scale(dpr,dpr);
+  ctx.fillStyle="#0a0e14"; ctx.fillRect(0,0,w,h); /* fondo oscuro */
+  for(const c of cells){
+    const lon=Number(c[0]), lat=Number(c[1]), p=Math.max(0,Math.min(100,Number(c[2])||0));
+    const x=(lon+180)/360*w, y=(90-lat)/180*h; /* equirectangular */
+    ctx.beginPath();
+    ctx.arc(x,y,1.5+(p/100)*9,0,Math.PI*2); /* radio ∝ prob */
+    ctx.fillStyle=`hsla(${120-(p/100)*120},85%,55%,.8)`; /* verde→rojo */
+    ctx.fill();
+  }
+  ctx.fillStyle="#94a3b8"; ctx.font="10px system-ui";
+  ctx.fillText(ftime||"", 6, h-6);
+}
 async function loadSpace(){
+  const lbox=$("#launchList"), dbox=$("#donkiList"), abox=$("#auroraBox");
+  if(!proxyOK){
+    const msg='<div class="empty">'+t("needServerSpace")+'</div>';
+    lbox.innerHTML=msg; dbox.innerHTML=msg; abox.innerHTML=msg;
+    return;
+  }
+  try{
+    const d = await api("/api/launches");
+    const list = d.launches||[];
+    lbox.innerHTML = list.length ? list.map(l=>`<div class="crime-row">
+      <span>${esc(l.name||"?")} <span class="note">${esc(l.rocket||"")}${l.site?" · "+esc(l.site):""} · ${esc((l.date||"").slice(0,10))}</span></span>
+      <b>${esc(countdown(l.date))}</b></div>`).join("")
+      : '<div class="empty">'+t("noLaunches")+'</div>';
+  }catch(e){ lbox.innerHTML='<div class="empty">'+t("errLaunches")+'</div>'; }
+  try{
+    const d = await api("/api/donki");
+    const ev = d.events||[];
+    dbox.innerHTML = ev.length ? ev.map(e=>`<div class="crime-row">
+      <span>${esc(e.type||"?")} <span class="note">${esc((e.date||"").slice(0,16).replace("T"," "))}</span></span>
+      <b>${esc(e.detail||"")}</b></div>`).join("")
+      : '<div class="empty">'+t("noSolar")+'</div>';
+  }catch(e){ dbox.innerHTML='<div class="empty">'+t("errSolar")+'</div>'; }
+  try{
+    const d = await api("/api/aurora");
+    const cells = d.cells||[];
+    if(!cells.length){ abox.innerHTML='<div class="empty">'+t("noAurora")+'</div>'; }
+    else{
+      abox.innerHTML = '<canvas id="auroraCanvas" style="width:100%;height:170px;display:block"></canvas>' +
+        '<div class="note" style="padding:5px 10px">'+t("auroraNote")+'</div>';
+      drawAurora($("#auroraCanvas"), cells, d.forecast_time||"");
+    }
+  }catch(e){ abox.innerHTML='<div class="empty">'+t("errAurora")+'</div>'; }
+}
+$("#btnSpace").onclick = ()=>loadSpace();
+
+/* ---- clima espacial (NOAA) ---- */
+const SCALE_EN = {"Radio":"Radio","Radiación solar":"Solar radiation","Geomagnética":"Geomagnetic"};
+const scaleLabel = k => lang==="en" ? (SCALE_EN[k]||k) : k; // keys de lookup = datos del server; solo el label display se traduce
+async function loadSpaceWeather(){
   const box = $("#spaceBox");
-  if(!proxyOK){ box.innerHTML='<div class="empty">Ejecutá <b>python3 serve.py</b>.</div>'; return; }
+  if(!proxyOK){ box.innerHTML='<div class="empty">'+t("needServer")+'</div>'; return; }
   try{
     const d = await api("/api/space");
     let html = "";
@@ -506,7 +1169,7 @@ async function loadSpace(){
       html += `<div class="stat-grid">` +
         ["Radio","Radiación solar","Geomagnética"].map(k=>{
           const v = s[k]||{};
-          return `<div class="stat-card"><div class="k">${k}</div><div class="v">${esc(String(v.scale??"—"))}</div><div class="y">${esc(v.text||"")}</div></div>`;
+          return `<div class="stat-card"><div class="k">${esc(scaleLabel(k))}</div><div class="v">${esc(String(v.scale??"—"))}</div><div class="y">${esc(v.text||"")}</div></div>`;
         }).join("") + `</div><div class="note" style="margin:4px 0">${esc(s.stamp||"")} UTC</div>`;
     }
     const al = (d.alerts||[]).slice(0,8);
@@ -514,22 +1177,22 @@ async function loadSpace(){
       <div class="cve-head"><span class="cve-id" style="cursor:default">${esc(a.product)}</span>
       <span class="cve-date">${esc(a.time)}</span></div>
       <p>${esc((a.message||"").replace(/\s+/g," ").slice(0,220))}</p>
-    </div>`).join("") || '<div class="empty">sin alertas activas</div>';
+    </div>`).join("") || '<div class="empty">'+t("noAlerts")+'</div>';
     box.innerHTML = html;
-  }catch(e){ box.innerHTML='<div class="empty">error cargando clima espacial</div>'; }
+  }catch(e){ box.innerHTML='<div class="empty">'+t("errSpaceWeather")+'</div>'; }
 }
 
 /* ---- estado del mar (puertos) ---- */
 async function loadMarine(){
   const box = $("#marineBox");
-  if(!proxyOK){ box.innerHTML='<div class="empty">Ejecutá <b>python3 serve.py</b>.</div>'; return; }
+  if(!proxyOK){ box.innerHTML='<div class="empty">'+t("needServer")+'</div>'; return; }
   try{
     const d = await api("/api/marine");
     box.innerHTML = (d||[]).filter(x=>!x.error && x.wave!=null).map(x=>{
       const dir = x.dir!=null ? Math.round(x.dir) : null;
       const arrow = dir!=null ? `<span style="display:inline-block;transform:rotate(${dir+180}deg)">⬆</span>` : "";
       return `<div class="crime-row"><span>${esc(x.name)}</span><b>${Number(x.wave).toFixed(1)} m ${arrow}${dir!=null?" "+dir+"°":""}${x.period!=null?" · "+Number(x.period).toFixed(0)+"s":""}</b></div>`;
-    }).join("") || '<div class="empty">sin datos</div>';
+    }).join("") || '<div class="empty">'+t("noData")+'</div>';
   }catch(e){ box.innerHTML='<div class="empty">error</div>'; }
 }
 $("#btnWorld").onclick = ()=>loadWorld();
@@ -537,11 +1200,11 @@ $("#btnWorld").onclick = ()=>loadWorld();
 /* ---- gasto militar (Banco Mundial) ---- */
 async function loadMilSpend(){
   const box = $("#milSpendBox");
-  if(!proxyOK){ box.innerHTML='<div class="empty">Ejecutá <b>python3 serve.py</b>.</div>'; return; }
+  if(!proxyOK){ box.innerHTML='<div class="empty">'+t("needServer")+'</div>'; return; }
   try{
     const rows = await api("/api/milspend");
-    if(!Array.isArray(rows)||!rows.length){ box.innerHTML='<div class="empty">sin datos</div>'; return; }
-    box.innerHTML = rows.map(r=>`<div class="crime-row"><span>${esc(r.name)} <span class="note">${esc(r.year||"")}</span></span><b>$${fmtBig(r.usd)}${r.pct!=null?" · "+Number(r.pct).toFixed(1)+"% PIB":""}</b></div>`).join("");
+    if(!Array.isArray(rows)||!rows.length){ box.innerHTML='<div class="empty">'+t("noData")+'</div>'; return; }
+    box.innerHTML = rows.map(r=>`<div class="crime-row"><span>${esc(r.name)} <span class="note">${esc(r.year||"")}</span></span><b>$${fmtBig(r.usd)}${r.pct!=null?" · "+Number(r.pct).toFixed(1)+t("pctGdp"):""}</b></div>`).join("");
   }catch(e){ box.innerHTML='<div class="empty">error</div>'; }
 }
 function loadTweets(){
@@ -558,7 +1221,7 @@ function loadTweets(){
     a.dataset.theme = "dark";
     a.dataset.height = "440";
     a.href = "https://x.com/" + users[i];
-    a.textContent = "Tweets de @" + users[i];
+    a.textContent = t("tweetsOf").replace("{u}", users[i]);
     pane.appendChild(a);
     if(window.twttr && window.twttr.widgets) window.twttr.widgets.load(pane);
     i++;
@@ -599,11 +1262,11 @@ async function renderBsky(){
         ${(g.posts||[]).map(p=>`
           <div class="bsky-post">${esc(p.text)}
             <div class="bsky-meta">❤️ ${p.likes} · 🔁 ${p.reposts} · ${esc(timeAgo(p.created))}
-              · <a href="https://bsky.app/profile/${esc(g.handle)}/post/${esc(p.rkey)}" target="_blank" rel="noopener">ver en Bluesky</a>
+              · <a href="https://bsky.app/profile/${esc(g.handle)}/post/${esc(p.rkey)}" target="_blank" rel="noopener">${t("bskyLink")}</a>
             </div>
-          </div>`).join("") || '<div class="empty">sin posts</div>'}
+          </div>`).join("") || '<div class="empty">'+t("noPosts")+'</div>'}
       </div>`).join("");
-  }catch(e){ box.innerHTML = '<div class="empty">error cargando Bluesky</div>'; }
+  }catch(e){ box.innerHTML = '<div class="empty">'+t("errBsky")+'</div>'; }
 }
 $("#btnBsky").onclick = ()=>renderBsky();
 
@@ -632,7 +1295,7 @@ async function loadQuotes(){
   if(proxyOK){
     data = await api("/api/quotes");
   }else{
-    $("#quoteList").innerHTML = '<div class="empty">Ejecutá <b>python3 serve.py</b> para ver cotizaciones en vivo.</div>';
+    $("#quoteList").innerHTML = '<div class="empty">'+t("needServerQuotes")+'</div>';
     return;
   }
   const rows = data.filter(d=>!d.error && d.price!=null);
@@ -648,7 +1311,7 @@ async function loadQuotes(){
   track.innerHTML = html+html;
   // watchlist
   const box = $("#quoteList");
-  if(!rows.length){ box.innerHTML='<div class="empty">sin datos</div>'; return; }
+  if(!rows.length){ box.innerHTML='<div class="empty">'+t("noData")+'</div>'; return; }
   box.innerHTML = rows.map(d=>{
     const ch = d.prev? ((d.price-d.prev)/d.prev*100):0;
     const up = ch>=0;
@@ -741,7 +1404,7 @@ const HOTSPOT_KW = {
   "taiwan":"taiwán||taiwan","nepal":"nepal","sri lanka":"sri lanka",
 };
 
-const TYPE_LABEL = {guerra:"conflicto armado", "político":"crisis político/social", desastre:"desastre natural"};
+function typeLabel(k){ return k==="guerra" ? t("typeWar") : k==="político" ? t("typePol") : t("typeNat"); }
 
 // La key de CARTO NO va al repo: se lee de config.json (gitignoreado).
 // Plantilla: config.example.json → copiá a config.json y pegá tu key.
@@ -767,22 +1430,38 @@ function renderStaticConflicts(){
       radius:9, color:TYPE_COLOR[c.t], weight:2, fillColor:TYPE_COLOR[c.t], fillOpacity:.35
     }).addTo(conflictLayer).bindPopup(
       `<div class="conf-title">${esc(c.n)}</div>
-       <div class="conf-type">${esc(TYPE_LABEL[c.t])}</div>
+       <div class="conf-type">${esc(typeLabel(c.t))}</div>
        <div style="margin-top:5px">${esc(c.d)}</div>
-       <button class="popup-btn" onclick="__newsSearch('${esc(c.kw)}')">📰 Ver noticias${esc(c.kw==="corea"?" de Corea":" sobre "+esc(c.kw))}</button>`
+       <button class="popup-btn" onclick="__newsSearch('${esc(c.kw)}')">${t("newsBtn")}${esc(c.kw==="corea" ? t("koreaExtra") : t("aboutExtra").replace("{x}", c.kw))}</button>`
     );
   }
-  $("#conflictCount").textContent = "("+CONFLICTS.length+" fijos)";
+  $("#conflictCount").textContent = t("countFixed").replace("{n}", CONFLICTS.length);
 }
 renderStaticConflicts();
+
+/* timeline 48 h: slider por hora sobre los focos de conflicto */
+let hotspotFull = true;   // true → snapshot 48h (fetch sin t); false → bucket "hace N h"
+let hotspotN = 0;         // posición del slider: horas hacia atrás (0-47)
+let hotspotTimer = null;  // debounce 400 ms
+const bucketIso = n => new Date(Date.now()-n*3600*1000).toISOString(); // "...Z" UTC
+function updateHotspotLabel(){
+  $("#hotspotHour").textContent = hotspotFull ? t("btnFull48") : t("hoursAgo").replace("{n}", hotspotN);
+}
 
 /* focos 100% dinámicos: eventos GDELT 48h colocados en el lugar real del evento */
 async function loadHotspots(){
   if(!proxyOK) return; // se quedan los fijos
+  const full = hotspotFull, n = hotspotN; // el render usa el modo del fetch, no el del slider al resolver
   try{
-    const d = await api("/api/hotspots");
+    const d = await api(full ? "/api/hotspots" : "/api/hotspots?t="+encodeURIComponent(bucketIso(n)));
     const list = d.hotspots||[];
-    if(!list.length) return; // sin dato todavía → fijos
+    if(!list.length){
+      if(!full){ // bucket sin eventos → limpiar (no dejar focos de otra hora)
+        conflictLayer.clearLayers();
+        $("#conflictCount").textContent = t("countBucketEmpty").replace("{h}", n);
+      }
+      return; // sin dato todavía → fijos
+    }
     conflictLayer.clearLayers();
     for(const h of list){
       const r = Math.min(24, 7+Math.sqrt(h.count)*1.6);
@@ -790,16 +1469,21 @@ async function loadHotspots(){
       const base = HOTSPOT_KW[h.country.toLowerCase()];
       const kw = base ? base+"||"+h.country.toLowerCase() : h.country.toLowerCase();
       const show = h.country==="United States" ? "EE. UU." : h.country;
+      // watchlist: matchea nombre inglés + variantes españolas (HOTSPOT_KW)
+      const starred = watchHit(h.country+" "+(base||""));
       L.circleMarker([h.lat,h.lon],{
-        radius:r, color:"#ef4444", weight:2, fillColor:"#ef4444", fillOpacity:.35
+        radius:r, color:starred?"#ffffff":"#ef4444", weight:starred?3:2,
+        fillColor:"#ef4444", fillOpacity:.35
       }).addTo(conflictLayer).bindPopup(
-        `<div class="conf-title">🔥 ${esc(h.country)}</div>
-         <div class="conf-type">${h.count} eventos de conflicto (48h · GDELT)</div>
+        `<div class="conf-title">${starred?"⭐ ":""}🔥 ${esc(h.country)}</div>
+         <div class="conf-type">${t("hotspotEvents").replace("{n}", h.count).replace("{w}", full?"48h":t("hoursAgo").replace("{n}", n))}</div>
          ${h.sample.map(s=>`<div style="margin-top:4px">• <a href="${esc(s.link)}" target="_blank" rel="noopener">${esc(s.title)}</a></div>`).join("")}
-         <button class="popup-btn" onclick="__newsSearch('${esc(kw)}', '${esc(show)}')">📰 Ver noticias de ${esc(h.country)}</button>`
+         <button class="popup-btn" onclick="__newsSearch('${esc(kw)}', '${esc(show)}')">${t("newsBtnOf").replace("{c}", esc(h.country))}</button>`
       );
     }
-    $("#conflictCount").textContent = "("+list.length+" lugares · GDELT 48h)";
+    $("#conflictCount").textContent = full
+      ? t("countPlaces48").replace("{n}", list.length)
+      : t("countPlacesBucket").replace("{n}", list.length).replace("{h}", n);
   }catch(e){ /* fallback: fijos */ }
 }
 
@@ -810,7 +1494,7 @@ const flightLayer = L.layerGroup();
 let flightTimer = null;
 async function loadFlights(){
   if(!flightsOn) return;
-  if(!proxyOK){ $("#flightCount").textContent="(requiere serve.py)"; return; }
+  if(!proxyOK){ $("#flightCount").textContent=t("reqServe"); return; }
   const b = map.getBounds();
   try{
     const url = `/api/flights?lamin=${b.getSouth()}&lamax=${b.getNorth()}&lonmin=${b.getWest()}&lonmax=${b.getEast()}`;
@@ -826,12 +1510,12 @@ async function loadFlights(){
           html:`<div class="plane" style="transform:rotate(${s.trk}deg)">${mil?PLANE_SVG_MIL:PLANE_SVG}</div>`}),
         interactive:true
       });
-      m.bindPopup(`<b>${mil?"🎖️ ":""}${esc(s.c)}</b> · ${esc(s.k)}<br>Altitud: ${fmtNum(Math.round(s.alt))} m · Vel: ${fmtNum(Math.round(s.vel*3.6))} km/h<br>${s.g?"🛬 en tierra":"✈️ en vuelo"} · Rumbo ${Math.round(s.trk)}°`);
+      m.bindPopup(`<b>${mil?"🎖️ ":""}${esc(s.c)}</b> · ${esc(s.k)}<br>${t("altLabel")} ${fmtNum(Math.round(s.alt))} m · ${t("velLabel")} ${fmtNum(Math.round(s.vel*3.6))} km/h<br>${s.g?t("onGround"):t("inFlight")} · ${t("heading")} ${Math.round(s.trk)}°`);
       m.addTo(flightLayer);
     }
-    if(!states.length && data.error){ $("#flightCount").textContent="(OpenSky saturado · reintento automático)"; return; }
-    $("#flightCount").textContent = "("+(data.total??states.length)+" en vista)";
-  }catch(e){ $("#flightCount").textContent="(error de red · reintento automático)"; }
+    if(!states.length && data.error){ $("#flightCount").textContent=t("openskyBusy"); return; }
+    $("#flightCount").textContent = t("planesInView").replace("{n}", data.total??states.length);
+  }catch(e){ $("#flightCount").textContent=t("netRetry"); }
 }
 function scheduleFlights(){
   clearTimeout(flightTimer);
@@ -855,7 +1539,7 @@ async function loadRadar(){
     const url = `https://tilecache.rainviewer.com${last.path}/256/{z}/{x}/{y}/2/1_1.png`;
     if(radarLayer) map.removeLayer(radarLayer);
     radarLayer = L.tileLayer(url,{opacity:.55, attribution:"Radar © RainViewer", maxZoom:19}).addTo(map);
-    $("#radarTime").textContent = "("+new Date(last.time*1000).toLocaleTimeString("es-AR",{hour:"2-digit",minute:"2-digit"})+")";
+    $("#radarTime").textContent = "("+new Date(last.time*1000).toLocaleTimeString(lang==="en"?"en-US":"es-AR",{hour:"2-digit",minute:"2-digit"})+")";
   }catch(e){ $("#radarTime").textContent="(error)"; }
 }
 $("#lyRadar").onchange = e=>{
@@ -881,7 +1565,7 @@ function loadGoes(){
       "https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/"+sat[0]+"_Band13_Clean_Infrared/default/default/GoogleMapsCompatible_Level6/{z}/{y}/{x}.png?t="+goesBucket(),
       {opacity:.55, maxNativeZoom:6, maxZoom:14, attribution:"IR: NASA GIBS / "+sat[1]}).addTo(map));
   });
-  $("#goesInfo").textContent = "(3 satélites · en vivo)";
+  $("#goesInfo").textContent = t("goesLive");
 }
 function loadViirs(){
   if(viirsLayer) map.removeLayer(viirsLayer);
@@ -903,7 +1587,7 @@ $("#lyViirs").onchange = e=>{
 /* ---- sismos (USGS) ---- */
 const quakeLayer = L.layerGroup();
 async function loadQuakes(){
-  if(!proxyOK){ $("#quakeCount").textContent="(requiere serve.py)"; return; }
+  if(!proxyOK){ $("#quakeCount").textContent=t("reqServe"); return; }
   try{
     const data = await api("/api/quakes");
     quakeLayer.clearLayers();
@@ -914,10 +1598,10 @@ async function loadQuakes(){
       L.circleMarker([q.lat,q.lon],{
         radius:3+q.mag*1.7, color:col, weight:1, fillColor:col, fillOpacity:.5
       }).addTo(quakeLayer).bindPopup(
-        `<b>M ${q.mag}</b> — ${esc(q.place)}<br>Profundidad: ${q.depth} km · ${esc(timeAgo(q.time))}` +
-        `${q.tsunami?" · 🌊 posible tsunami":""}<br><a href="${esc(q.url)}" target="_blank" rel="noopener">detalle en USGS ↗</a>`);
+        `<b>M ${q.mag}</b> — ${esc(q.place)}<br>${t("depth")} ${q.depth} km · ${esc(timeAgo(q.time))}` +
+        `${q.tsunami?" · "+t("tsunami"):""}<br><a href="${esc(q.url)}" target="_blank" rel="noopener">${t("usgsLink")}</a>`);
     }
-    $("#quakeCount").textContent = "("+qs.length+" sismos M2.5+ · 24h)";
+    $("#quakeCount").textContent = t("quakeCountN").replace("{n}", qs.length);
   }catch(e){ $("#quakeCount").textContent="(error)"; }
 }
 $("#lyQuakes").onchange = e=>{
@@ -941,8 +1625,7 @@ async function loadIss(){
       issLayer.addLayer(issMarker);
     }
     issMarker.setLatLng([d.lat,d.lon]);
-    issMarker.bindPopup(`<b>🛰️ Estación espacial ISS</b><br>Altitud: ${fmtNum(d.alt)} km · ` +
-      `Velocidad: ${fmtNum(d.vel)} km/h<br>${d.visibility==="eclipsed"?"🌑 en sombra terrestre":"☀️ iluminada por el Sol"}`);
+    issMarker.bindPopup(`<b>${t("issTitle")}</b><br>${t("issInfo").replace("{a}",fmtNum(d.alt)).replace("{v}",fmtNum(d.vel))}<br>${d.visibility==="eclipsed"?t("eclipsed"):t("sunlit")}`);
   }catch(e){ /* reintenta en el próximo tick */ }
 }
 $("#lyIss").onchange = e=>{
@@ -969,8 +1652,8 @@ async function loadAttacks(){
       const col = ATTACK_COLOR[a.src] || "#7dd3fc";
       L.circleMarker([a.lat,a.lon],{radius:4,color:col,weight:1,fillColor:col,fillOpacity:.55})
         .addTo(attackLayer).bindPopup(
-          `<b>🦠 ${esc(a.ip)}</b><br>Fuente: ${esc(a.src)}${a.extra?" · "+esc(a.extra):""}` +
-          `${a.country?"<br>País: "+esc(a.country):""}${a.org?"<br>Org: "+esc(a.org):""}`);
+          `<b>🦠 ${esc(a.ip)}</b><br>${t("sourceLabel")} ${esc(a.src)}${a.extra?" · "+esc(a.extra):""}` +
+          `${a.country?"<br>"+t("countryLabel")+" "+esc(a.country):""}${a.org?"<br>Org: "+esc(a.org):""}`);
     }
     $("#attackCount").textContent = "("+list.length+")";
   }catch(e){ $("#attackCount").textContent="(error)"; }
@@ -985,7 +1668,7 @@ setInterval(()=>{ if($("#lyAttacks").checked) loadAttacks(); }, 15*60*1000);
 const baseLayer = L.layerGroup();
 let baseTimer = null;
 async function loadBases(){
-  if(!proxyOK){ $("#baseCount").textContent="(requiere serve.py)"; return; }
+  if(!proxyOK){ $("#baseCount").textContent=t("reqServe"); return; }
   const b = map.getBounds();
   try{
     const d = await api(`/api/bases?s=${b.getSouth()}&w=${b.getWest()}&n=${b.getNorth()}&e=${b.getEast()}`);
@@ -994,8 +1677,8 @@ async function loadBases(){
     for(const x of list){
       L.marker([x.lat,x.lon],{icon:L.divIcon({className:"", iconSize:[20,20], iconAnchor:[10,10],
         html:'<div style="font-size:16px;filter:drop-shadow(0 1px 2px #000)">🎖️</div>'})})
-        .bindPopup(`<b>🎖️ ${esc(x.name)}</b><br>Tipo: ${esc(x.type)}`+
-          `${x.operator?"<br>Operador: "+esc(x.operator):""}`)
+        .bindPopup(`<b>🎖️ ${esc(x.name)}</b><br>${t("typeLabel")} ${esc(x.type)}`+
+          `${x.operator?"<br>"+t("operatorLabel")+" "+esc(x.operator):""}`)
         .addTo(baseLayer);
     }
     $("#baseCount").textContent = "("+list.length+")";
@@ -1010,18 +1693,18 @@ map.on("moveend", ()=>{ if($("#lyBases").checked){ clearTimeout(baseTimer); base
 /* ---- barcos (AIS vía aisstream.io) ---- */
 const shipLayer = L.layerGroup();
 async function loadShips(){
-  if(!proxyOK){ $("#shipCount").textContent="(requiere serve.py)"; return; }
+  if(!proxyOK){ $("#shipCount").textContent=t("reqServe"); return; }
   try{
     const d = await api("/api/ships");
     shipLayer.clearLayers();
     const list = d.ships||[];
     for(const s of list){
       L.circleMarker([s.lat,s.lon],{radius:4,color:"#22d3ee",weight:1,fillColor:"#22d3ee",fillOpacity:.7})
-        .bindPopup(`<b>🚢 ${esc(s.name||("Barco "+(s.mmsi??"")))}</b>`+
-          `${s.sog!=null?"<br>Velocidad: "+Math.round(s.sog*3.6)+" km/h":""}`)
+        .bindPopup(`<b>🚢 ${esc(s.name||(t("shipFallback")+" "+(s.mmsi??"")))}</b>`+
+          `${s.sog!=null?"<br>"+t("speedLabel")+" "+Math.round(s.sog*3.6)+" km/h":""}`)
         .addTo(shipLayer);
     }
-    $("#shipCount").textContent = list.length ? "("+list.length+")" : (d.note ? "(sin key AIS)" : "(0)");
+    $("#shipCount").textContent = list.length ? "("+list.length+")" : (d.note ? t("noAisKey") : "(0)");
   }catch(e){ $("#shipCount").textContent="(error)"; }
 }
 $("#lyShips").onchange = e=>{
@@ -1035,7 +1718,7 @@ const NATURE_COLORS = {wildfires:"#f97316", volcanoes:"#ef4444", severeStorms:"#
   temp:"#f472b6", waterColor:"#34d399", landslide:"#b45309", snow:"#94a3b8", drought:"#d97706"};
 const natureLayer = L.layerGroup();
 async function loadNature(){
-  if(!proxyOK){ $("#natureCount").textContent="(requiere serve.py)"; return; }
+  if(!proxyOK){ $("#natureCount").textContent=t("reqServe"); return; }
   try{
     const d = await api("/api/eonet");
     natureLayer.clearLayers();
@@ -1044,12 +1727,12 @@ async function loadNature(){
       const c = NATURE_COLORS[e.cat] || "#f59e0b";
       L.circleMarker([e.lat,e.lon],{radius:7,color:c,fillColor:c,fillOpacity:.6,weight:1})
         .bindPopup("<b>"+esc(e.title)+"</b><br>"+esc(e.catTitle)+" · "+esc((e.date||"").slice(0,10))+
-          "<br><a href=\""+esc(e.url)+"\" target=\"_blank\" rel=\"noopener\">ver en EONET</a>")
+          "<br><a href=\""+esc(e.url)+"\" target=\"_blank\" rel=\"noopener\">"+t("eonetLink")+"</a>")
         .addTo(natureLayer);
     }
     for(const f of fires){
       L.circleMarker([f.lat,f.lon],{radius:3,color:"#f97316",fillColor:"#f97316",fillOpacity:.8,weight:0})
-        .bindPopup("🔥 Fuego (VIIRS) "+esc(String(f.bright))+"K · "+esc(f.date||""))
+        .bindPopup(t("fireLabel")+" "+esc(String(f.bright))+"K · "+esc(f.date||""))
         .addTo(natureLayer);
     }
     $("#natureCount").textContent = "("+(ev.length+fires.length)+")";
@@ -1062,17 +1745,14 @@ $("#lyNature").onchange = e=>{
 setInterval(()=>{ if($("#lyNature").checked) loadNature(); }, 15*60*1000);
 
 /* ---- clima (barra superior) ---- */
-const WMO = [[0,"☀️","despejado"],[1,"🌤️","poco nublado"],[2,"⛅","parcialmente nublado"],
-  [3,"☁️","nublado"],[45,"🌫️","niebla"],[48,"🌫️","niebla"],[51,"🌦️","llovizna"],[53,"🌦️","llovizna"],
-  [55,"🌧️","llovizna"],[56,"🌧️","aguanieve"],[57,"🌧️","aguanieve"],[61,"🌧️","lluvia"],
-  [63,"🌧️","lluvia"],[65,"🌧️","lluvia fuerte"],[66,"🌧️","aguanieve"],[67,"🌧️","aguanieve"],
-  [71,"❄️","nieve"],[73,"❄️","nieve"],[75,"❄️","nieve fuerte"],[77,"❄️","granos de nieve"],
-  [80,"🌦️","chubascos"],[81,"🌧️","chubascos"],[82,"⛈️","chubascos fuertes"],[85,"❄️","nevada"],
-  [86,"❄️","nevada"],[95,"⛈️","tormenta"],[96,"⛈️","tormenta con granizo"],[99,"⛈️","tormenta con granizo"]];
+const WMO = [[0,"☀️","wmo0"],[1,"🌤️","wmo1"],[2,"⛅","wmo2"],[3,"☁️","wmo3"],[45,"🌫️","wmo45"],[48,"🌫️","wmo45"],[51,"🌦️","wmo51"],[53,"🌦️","wmo51"],
+  [55,"🌧️","wmo51"],[56,"🌧️","wmo56"],[57,"🌧️","wmo56"],[61,"🌧️","wmo61"],[63,"🌧️","wmo61"],[65,"🌧️","wmo65"],[66,"🌧️","wmo56"],[67,"🌧️","wmo56"],
+  [71,"❄️","wmo71"],[73,"❄️","wmo71"],[75,"❄️","wmo75"],[77,"❄️","wmo77"],[80,"🌦️","wmo80"],[81,"🌧️","wmo80"],[82,"⛈️","wmo82"],[85,"❄️","wmo85"],
+  [86,"❄️","wmo85"],[95,"⛈️","wmo95"],[96,"⛈️","wmo96"],[99,"⛈️","wmo96"]];
 function wmoInfo(c){
   let best = null;
   for(const w of WMO){ if(c>=w[0]) best = w; }
-  return best ? {e:best[1], t:best[2]} : {e:"🌡️", t:""};
+  return best ? {e:best[1], t:t(best[2])} : {e:"🌡️", t:""};
 }
 async function loadWeather(){
   const bar = $("#weatherBar");
@@ -1096,32 +1776,61 @@ async function loadWeather(){
       const w = wmoInfo(d.code??-1);
       const aqi = d.aqi==null ? "" :
         ` <span style="color:${d.aqi<=50?"#22c55e":d.aqi<=100?"#eab308":d.aqi<=150?"#f97316":d.aqi<=200?"#ef4444":"#a855f7"}" title="AQI ${d.aqi} · PM2.5 ${Math.round(d.pm25??0)} µg/m³">🌫️${d.aqi}</span>`;
-      return `<span title="${esc(w.t)} · viento ${Math.round(d.wind??0)} km/h">${esc(d.name)} ${w.e} <b>${Math.round(d.temp)}°C</b>${aqi}</span>`;
-    }).join("") || '<span style="color:var(--muted)">clima no disponible</span>';
-  }catch(e){ bar.innerHTML = '<span style="color:var(--muted)">clima no disponible</span>'; }
+      return `<span title="${esc(w.t)} · ${t("wind")} ${Math.round(d.wind??0)} km/h">${esc(d.name)} ${w.e} <b>${Math.round(d.temp)}°C</b>${aqi}</span>`;
+    }).join("") || '<span style="color:var(--muted)">'+t("noWeather")+'</span>';
+  }catch(e){ bar.innerHTML = '<span style="color:var(--muted)">'+t("noWeather")+'</span>'; }
 }
 
-/* ---- conflictos toggle ---- */
+/* ---- conflictos toggle + timeline 48 h ---- */
 $("#lyConflicts").onchange = e=>{
   e.target.checked ? map.addLayer(conflictLayer) : map.removeLayer(conflictLayer);
-  if(e.target.checked) loadHotspots();
+  $("#hotspotTimeline").style.display = e.target.checked ? "flex" : "none";
+  if(e.target.checked) loadHotspots(); else clearTimeout(hotspotTimer); // sin capa, no hay fetch pendiente
+};
+$("#hotspotSlider").oninput = ()=>{
+  hotspotFull = false;
+  hotspotN = Math.max(0, Math.min(47, +$("#hotspotSlider").value||0));
+  updateHotspotLabel();
+  clearTimeout(hotspotTimer);
+  hotspotTimer = setTimeout(loadHotspots, 400); // debounce 400 ms
+};
+$("#btnFull48").onclick = ()=>{
+  hotspotFull = true;
+  clearTimeout(hotspotTimer);
+  updateHotspotLabel();
+  loadHotspots(); // fetch sin t → snapshot 48h
 };
 
 /* ============ arranque ============ */
+/* toggle ES↔EN: persiste en localStorage y re-renderiza el chrome visible.
+   Los datos (titulares, nombres del servidor) NO se traducen. */
+$("#btnLang").onclick = ()=>{
+  lang = lang==="es" ? "en" : "es";
+  try{ localStorage.setItem("lang", lang); }catch(e){}
+  applyI18n();
+  renderAlertsBtn(); buildWatchUI(); buildChips(); updateHotspotLabel(); tickClock();
+  setPill(proxyOK?"ok":"bad", proxyOK?t("pillLive"):t("pillLimited"));
+  if($("#lyConflicts").checked) loadHotspots(); // re-renderiza contadores/popups de focos
+  loadNews().catch(()=>{}); loadQuotes().catch(()=>{}); loadWeather().catch(()=>{});
+};
 async function boot(){
+  applyI18n();
+  renderAlertsBtn();
+  buildWatchUI();
   buildChips();
   try{
     await api("/api/health");
     proxyOK = true;
-    setPill("ok","● datos en vivo");
+    setPill("ok", t("pillLive"));
     if($("#lyConflicts").checked) loadHotspots();
   }catch(e){
     proxyOK = false;
-    setPill("bad","○ modo limitado");
+    setPill("bad", t("pillLimited"));
     $("#proxyBanner").style.display = "block";
   }
-  loadNews().catch(()=>$("#newsList").innerHTML='<div class="empty">error cargando noticias</div>');
-  loadQuotes().catch(()=>$("#quoteList").innerHTML='<div class="empty">error cargando cotizaciones</div>');
+  pollQuakes(); pollCves(); // seed inicial silencioso de avisos críticos (autoguardado por proxyOK)
+  loadNews().catch(()=>$("#newsList").innerHTML='<div class="empty">'+t("errNews")+'</div>');
+  loadQuotes().catch(()=>$("#quoteList").innerHTML='<div class="empty">'+t("errQuotes")+'</div>');
   loadWeather().catch(console.error);
 }
 $("#btnRefresh").onclick = ()=>{
@@ -1140,6 +1849,7 @@ $("#btnRefresh").onclick = ()=>{
   if($("#lyBases").checked) loadBases();
   if($("#lyShips").checked) loadShips();
   if(cyberLoaded) loadCyber();
+  if(spaceLoaded) loadSpace();
   if(worldLoaded) loadWorld();
 };
 setInterval(()=>loadNews().catch(console.error), 5*60*1000);
@@ -1151,6 +1861,8 @@ setInterval(()=>{ if($("#lyGoes").checked) loadGoes(); }, 15*60*1000);
 /* Mundo y Ciber: solo se auto-actualizan si la pestaña ya se abrió alguna vez */
 setInterval(()=>{ if(worldLoaded) loadWorld().catch(console.error); }, 20*60*1000);
 setInterval(()=>{ if(cyberLoaded) loadCyber().catch(console.error); }, 20*60*1000);
+/* Espacio: se auto-actualiza cada 15 min mientras la pestaña está visible */
+setInterval(()=>{ if(spaceLoaded && $("#tab-space").style.display!=="none") loadSpace().catch(console.error); }, 15*60*1000);
 boot();
 </script>
 </body>

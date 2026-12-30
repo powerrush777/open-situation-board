@@ -5,19 +5,37 @@ conflictos, desastres, clima, datos globales, ciberseguridad, vuelos y mercado.
 
 ## Qué incluye
 
-- **📰 Cartelera mundial** — 23 fuentes RSS + **GDELT** (eventos noticiosos
+- **📰 Cartelera mundial** — 24 fuentes RSS + **GDELT** (eventos noticiosos
   globales con país/idioma): mundo (BBC Mundo, Clarín, DW, France24, NYT, NPR,
   Al Jazeera), **tecnología/bolsa** (TechCrunch, The Verge, Ars Technica, Hacker
   News, Xataka), **ciberseguridad** (The Hacker News, SecurityWeek,
-  BleepingComputer, Krebs, CISA, NIST, Project Zero, Schneier) y **defensa**
-  (Naval News, Defense News, Aviation Week).
+  BleepingComputer, Krebs, CISA, NIST, Project Zero, Schneier), **defensa**
+  (Naval News, Defense News, Aviation Week) y **espacio** (SpaceNews).
   Búsqueda, filtro por fuente y chips **💹 Tech/Bolsa**, **🛡️ Ciber**,
   **🪖 Militar** y **🌐 GDELT**.
+- **⭐ Watchlist de países** — agregá países (Enter) y la cartelera filtra lo
+  que los menciona; el chip **⭐ Mis países** los resume y los focos de
+  conflicto que matchean se resaltan en el mapa (⭐ + borde blanco).
+- **🚀 Pestaña Espacio** — **lanzamientos** próximos (Launch Library 2),
+  **actividad solar** de los últimos 7 días (NASA DONKI: fulguraciones y
+  eyecciones CME) y **aurora** (NOAA OVATION: probabilidad por
+  celdas de 5°, dibujada en canvas verde→rojo).
+- **🔔 Avisos críticos** — toasts (y notificación del sistema) para sismos
+  **M6+** (USGS) y CVEs con **CVSS 9+** (NVD); dedupe por id, primer fetch
+  silencioso (nunca notifica histórico). Se activan/desactivan con **🔕 Avisos**.
+- **🕓 Timeline 48 h** — el slider bajo el mapa mueve los focos de conflicto
+  hora por hora (GDELT vía `/api/hotspots?t=`); **48h completo** vuelve al
+  snapshot general.
+- **🌐/🇪🇸 Idioma ES/EN** — botón **ES|EN** en el header: traduce toda la
+  interfaz (títulos, pestañas, botones, mensajes); los datos (titulares,
+  nombres de feeds) quedan en su idioma original. La preferencia se guarda en
+  el navegador (localStorage).
 - **🛡️ Pestaña Ciber** — vulnerabilidades **CVE** más recientes (NVD → GitHub
   Advisories → CIRCL, con fallback), con puntaje CVSS y enlace al reporte.
 - **🌍 Pestaña Mundo** — indicadores globales (Banco Mundial + Our World in
   Data): población, esperanza de vida, CO₂ emitido y muertes/año; **💰 gasto
-  militar** por país (Banco Mundial: USD y % del PIB); **clima
+  militar** por país (Banco Mundial: USD y % del PIB); **💱 USD/ARS**
+  (dolarapi.com: oficial, blue y otras casas); **clima
   espacial** (NOAA SWPC: escalas de radiación/geomagnética + alertas de
   fulguraciones); **estado del mar** (olas en 8 puertos, Open-Meteo Marine);
   más **crímenes y robos** del mes (police.uk, Londres).
@@ -63,7 +81,8 @@ conflictos, desastres, clima, datos globales, ciberseguridad, vuelos y mercado.
     gratuita** pegada en `AIS_KEY` (serve.py); sin key, la capa avisa y el
     resto del dashboard sigue funcionando.
 - **📈 Cotizaciones** (Yahoo Finance): acciones, índices (S&P 500, Dow,
-  Nasdaq), BTC y EUR/USD, con mini-gráficos y ticker animado.
+  Nasdaq), BTC, EUR/USD y materias primas (oro `GC=F`, petróleo `CL=F`,
+  trigo `ZW=F`), con mini-gráficos y ticker animado.
 - **𝕏 Tuits y Bluesky**: widgets de X (@elonmusk, @sama, @paulg) + feeds de
   Bluesky de medios tech.
 - **🌤️ Barra de clima** (Open-Meteo) para 8 ciudades del mundo, con badge de
@@ -79,6 +98,23 @@ python3 serve.py          # puerto 8000 (o: python3 serve.py 8765)
 ```
 
 Luego abrí **http://localhost:8000** en el navegador.
+
+## Endpoints del proxy (`serve.py`)
+
+Todos son `GET` bajo el mismo origen (`/api/health` para chequear que el
+servidor vive). Los nuevos del pack Espacio/divisas/timeline:
+
+| Endpoint                   | Dato                                              | Caché      |
+|----------------------------|---------------------------------------------------|------------|
+| `/api/launches`            | Lanzamientos próximos (Launch Library 2)         | 6 h        |
+| `/api/donki`               | Actividad solar de los últimos 7 días (NASA DONKI) | 15 min    |
+| `/api/aurora`              | Probabilidad de aurora, celdas de 5° (NOAA OVATION) | 30 min   |
+| `/api/fx`                  | Dólares ARS, todas las casas (dolarapi.com)      | 5 min      |
+| `/api/hotspots`            | Focos de conflicto GDELT (snapshot 48 h)         | 15 min     |
+| `/api/hotspots?t=<ISO-8601>` | Focos de una hora concreta (timeline 48 h; `t` es la marca UTC "hace N h") | 15 min por bucket |
+
+El resto (`/api/news`, `/api/quotes`, `/api/flights`, `/api/cves`, …) está
+enumerado en `serve.py` (`do_GET`).
 
 ## 🔑 Keys y configuración (todo opcional)
 
@@ -109,8 +145,9 @@ cotizaciones y vuelos requieren el servidor.
 
 Con la página abierta, todo se refresca solo: noticias 5 min, cotizaciones y
 vuelos 1 min, radar/terremotos 10 min, satélites IR/ataques/eventos naturales
-15 min, clima 30 min, y las pestañas **🌍 Mundo** y **🛡️ Ciber** cada 20 min
-(solo si ya las abriste). Cada sección tiene además su botón **⟳** manual.
+15 min, clima 30 min, las pestañas **🌍 Mundo** y **🛡️ Ciber** cada 20 min y
+**🚀 Espacio** cada 15 min (solo si ya las abriste/tenés la pestaña visible).
+Cada sección tiene además su botón **⟳** manual.
 La frescura real la fija la caché del servidor (mínimo entre ambos).
 
 ## Archivos
@@ -133,4 +170,5 @@ Indicadores: Banco Mundial + Our World in Data · Crímenes: police.uk ·
 Vuelos: OpenSky · Sismos: USGS · ISS: WhereTheISS · Radar: RainViewer ·
 Eventos naturales: NASA EONET/FIRMS · Aire/Mar: Open-Meteo ·
 Espacio: NOAA SWPC · Clima: Open-Meteo · Cotizaciones: Yahoo Finance ·
-Mapa: CARTO/OpenStreetMap.
+Lanzamientos: Launch Library 2 · Actividad solar: NASA DONKI ·
+Aurora: NOAA OVATION · Divisas: dolarapi · Mapa: CARTO/OpenStreetMap.
