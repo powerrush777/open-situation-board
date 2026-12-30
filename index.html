@@ -70,6 +70,10 @@
   #newsTools{padding:8px 10px;border-bottom:1px solid var(--line);display:flex;flex-direction:column;gap:7px}
   #newsSearch{background:var(--panel2);border:1px solid var(--line);border-radius:8px;
     color:var(--txt);padding:7px 10px;font-size:13px;width:100%}
+  #watchRow{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+  #watchInput{background:var(--panel2);border:1px solid var(--line);border-radius:8px;
+    color:var(--txt);padding:7px 10px;font-size:13px;flex:1;min-width:150px}
+  #watchChips{flex:2}
   .chips{display:flex;flex-wrap:wrap;gap:5px}
   .chip{font-size:11px;padding:3px 8px;border-radius:999px;border:1px solid var(--line);
     color:var(--muted);cursor:pointer;background:transparent}
@@ -171,6 +175,10 @@ activar cotizaciones y vuelos en vivo. Las noticias y el radar de tormentas func
     </div>
     <div id="newsTools">
       <input id="newsSearch" type="search" placeholder="Buscar: ucrania, gaza, tormenta…">
+      <div id="watchRow">
+        <input id="watchInput" type="text" placeholder="⭐ países: agregá uno (Enter)">
+        <div class="chips" id="watchChips"></div>
+      </div>
       <div class="chips" id="feedChips"></div>
     </div>
     <div class="scroll" id="newsList"><div class="empty">cargando noticias…</div></div>
@@ -249,7 +257,7 @@ activar cotizaciones y vuelos en vivo. Las noticias y el radar de tormentas func
 </main>
 
 <footer>
-  <span>Fuentes: BBC Mundo · Clarín · DW · France24 · NYT · NPR · Al Jazeera · TechCrunch · The Verge · Ars Technica · Hacker News · Xataka</span>
+  <span>Fuentes: BBC Mundo · Clarín · DW · France24 · NYT · NPR · Al Jazeera · TechCrunch · The Verge · Ars Technica · Hacker News · Xataka · SpaceNews</span>
   <span>Ciber: The Hacker News · SecurityWeek · BleepingComputer · Krebs · CISA · NIST · Project Zero · Schneier</span>
   <span>Militar: Naval News · Defense News · Aviation Week · Bases: OpenStreetMap/Overpass · Barcos: AIS (aisstream.io) · Gasto: Banco Mundial</span>
   <span>CVE: NVD · GitHub Advisories · CIRCL · Ataques: abuse.ch + Spamhaus · Indicadores: Banco Mundial + OWID · Crímenes: police.uk</span>
@@ -307,7 +315,8 @@ const FEED_URLS = {
   "Schneier":"https://www.schneier.com/feed/atom/",
   "Naval News":"https://navalnews.com/feed",
   "Defense News":"https://www.defensenews.com/arc/outboundfeeds/rss",
-  "Aviation Week":"https://aviationweek.com/rss.xml"
+  "Aviation Week":"https://aviationweek.com/rss.xml",
+  "SpaceNews":"https://spacenews.com/feed/"
 };
 const TECH_KW = ["tech","tecnología","tecnologia","inteligencia artificial"," ia ","chip","semiconductor","apple","microsoft","nvidia","google","alphabet","meta","amazon","tesla","openai","chatgpt","startup","software","bolsa","mercado","nasdaq","s&p","acción","acciones","stock","ipo","earnings","results","revenue","funding","investor"];
 const CYBER_FEEDS = new Set(["The Hacker News","SecurityWeek","BleepingComputer","Krebs on Security","CISA","NIST","Project Zero","Schneier"]);
@@ -323,12 +332,49 @@ function tickClock(){
 }
 setInterval(tickClock,1000); tickClock();
 
+/* ============ watchlist de países ============ */
+let watchlist = [];
+try{ watchlist = JSON.parse(localStorage.getItem("watchlist")||"[]"); }catch(e){}
+if(!Array.isArray(watchlist)) watchlist = [];
+watchlist = watchlist.map(w=>String(w).trim()).filter(Boolean);
+function saveWatchlist(){ localStorage.setItem("watchlist", JSON.stringify(watchlist)); }
+// match case-insensitive: ¿algún término de la watchlist aparece en el texto?
+function watchHit(text){
+  const t = String(text||"").toLowerCase();
+  return watchlist.some(w=>t.includes(w.toLowerCase()));
+}
+function buildWatchUI(){
+  const box = $("#watchChips");
+  box.innerHTML = "";
+  for(const w of watchlist){
+    const c = document.createElement("button");
+    c.className = "chip on";
+    c.textContent = "⭐ "+w+" ✕";
+    c.title = "Quitar "+w+" de la watchlist";
+    c.onclick = ()=>{
+      watchlist = watchlist.filter(x=>x!==w); saveWatchlist();
+      if(!watchlist.length && newsState.feedFilter==="__watch") newsState.feedFilter="__all";
+      buildWatchUI(); buildChips(); renderNews();
+    };
+    box.appendChild(c);
+  }
+}
+function addWatch(){
+  const v = $("#watchInput").value.trim();
+  $("#watchInput").value = "";
+  if(!v || watchlist.some(w=>w.toLowerCase()===v.toLowerCase())) return;
+  watchlist.push(v); saveWatchlist();
+  buildWatchUI(); buildChips(); renderNews();
+}
+$("#watchInput").addEventListener("keydown", e=>{ if(e.key==="Enter") addWatch(); });
+
 /* ============ noticias ============ */
 function buildChips(){
   const box = $("#feedChips");
   const hasGdelt = newsState.all.some(it=>it.feed==="GDELT");
   const names = [["__all","Todas"],["__tech","💹 Tech/Bolsa"],["__cyber","🛡️ Ciber"],["__mil","🪖 Militar"],
-    ...Object.keys(FEED_URLS).map(n=>[n,n]),
+    ...(watchlist.length ? [["__watch","⭐ Mis países"]] : []),
+    ...Object.keys(FEED_URLS).map(n=>[n, n==="SpaceNews" ? "🚀 SpaceNews" : n]),
     ...(hasGdelt ? [["GDELT","🌐 GDELT"]] : [])];
   box.innerHTML = "";
   for(const [val,label] of names){
@@ -383,6 +429,7 @@ function renderNews(){
       (newsState.feedFilter==="__tech" && TECH_KW.some(k=>txt.includes(k))) ||
       (newsState.feedFilter==="__cyber" && CYBER_FEEDS.has(it.feed)) ||
       (newsState.feedFilter==="__mil" && MIL_FEEDS.has(it.feed)) ||
+      (newsState.feedFilter==="__watch" && watchHit(txt)) ||
       it.feed===newsState.feedFilter;
     return feedOk && (!qs.length || qs.some(s=>txt.includes(s)));
   }).slice(0,150);
@@ -880,10 +927,13 @@ async function loadHotspots(){
       const base = HOTSPOT_KW[h.country.toLowerCase()];
       const kw = base ? base+"||"+h.country.toLowerCase() : h.country.toLowerCase();
       const show = h.country==="United States" ? "EE. UU." : h.country;
+      // watchlist: matchea nombre inglés + variantes españolas (HOTSPOT_KW)
+      const starred = watchHit(h.country+" "+(base||""));
       L.circleMarker([h.lat,h.lon],{
-        radius:r, color:"#ef4444", weight:2, fillColor:"#ef4444", fillOpacity:.35
+        radius:r, color:starred?"#ffffff":"#ef4444", weight:starred?3:2,
+        fillColor:"#ef4444", fillOpacity:.35
       }).addTo(conflictLayer).bindPopup(
-        `<div class="conf-title">🔥 ${esc(h.country)}</div>
+        `<div class="conf-title">${starred?"⭐ ":""}🔥 ${esc(h.country)}</div>
          <div class="conf-type">${h.count} eventos de conflicto (48h · GDELT)</div>
          ${h.sample.map(s=>`<div style="margin-top:4px">• <a href="${esc(s.link)}" target="_blank" rel="noopener">${esc(s.title)}</a></div>`).join("")}
          <button class="popup-btn" onclick="__newsSearch('${esc(kw)}', '${esc(show)}')">📰 Ver noticias de ${esc(h.country)}</button>`
@@ -1199,6 +1249,7 @@ $("#lyConflicts").onchange = e=>{
 
 /* ============ arranque ============ */
 async function boot(){
+  buildWatchUI();
   buildChips();
   try{
     await api("/api/health");
