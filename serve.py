@@ -56,6 +56,7 @@ FEEDS = {
     "Naval News":      "https://navalnews.com/feed",
     "Defense News":    "https://www.defensenews.com/arc/outboundfeeds/rss",
     "Aviation Week":   "https://aviationweek.com/rss.xml",
+    "SpaceNews":       "https://spacenews.com/feed/",
 }
 
 # ---------------- caché simple ----------------
@@ -384,6 +385,82 @@ def space():
             pass
         return {"alerts": alerts[:30], "scales": scales}
     return cached("space", 600, work)
+
+# ---------------- lanzamientos espaciales (LL2, anónimo 15 req/h) ----------------
+def launches():
+    def work():
+        try:
+            d = json.loads(get("https://ll.thespacedevs.com/2.2.0/launch/upcoming/?limit=10", 25))
+            out = []
+            for r in d.get("results", []) or []:
+                pad = r.get("pad") or {}
+                rocket = (r.get("rocket") or {}).get("configuration") or {}
+                out.append({
+                    "name": r.get("name") or "",
+                    "date": r.get("net") or "",
+                    "rocket": rocket.get("full_name") or rocket.get("name") or "",
+                    "pad": pad.get("name") or "",
+                    "site": (pad.get("location") or {}).get("name") or "",
+                    "status": (r.get("status") or {}).get("name") or "",
+                })
+            return {"launches": out, "ts": time.time()}
+        except Exception as e:
+            return {"launches": [], "ts": time.time(), "error": str(e)[:200]}
+    return cached("launches", 21600, work)
+
+# ---------------- actividad solar (NASA DONKI) ----------------
+# Desde 2026-09-30 el API DONKI vive en CCMC (ccmc.gsfc.nasa.gov/DONKI-API/get/*,
+# sin key y sin slash final); la ruta vieja api.nasa.gov/DONKI/FLR da 404.
+def donki():
+    def work():
+        start = (datetime.datetime.utcnow() - datetime.timedelta(days=7)).strftime("%Y-%m-%d")
+        events = []
+        err = None
+        try:
+            for kind in ("FLR", "CME"):
+                d = json.loads(get(
+                    "https://ccmc.gsfc.nasa.gov/DONKI-API/get/%s?startDate=%s" % (kind, start), 25))
+                for item in d if isinstance(d, list) else []:
+                    if kind == "FLR":
+                        events.append({"type": "FLR", "date": item.get("beginTime") or "",
+                                       "detail": item.get("sourceLocation") or ""})
+                    else:
+                        speed = ""
+                        analyses = item.get("cmeAnalyses") or []
+                        if analyses and isinstance(analyses[0], dict):
+                            speed = str(analyses[0].get("speed") or "")
+                        events.append({"type": "CME", "date": item.get("startTime") or "",
+                                       "detail": speed})
+        except Exception as e:
+            err = str(e)[:200]
+        events.sort(key=lambda x: x["date"], reverse=True)
+        out = {"events": events[:30], "ts": time.time()}
+        if err:
+            out["error"] = err
+        return out
+    return cached("donki", 900, work)
+
+# ---------------- aurora OVATION (downsample 5°, solo prob > 0) ----------------
+def aurora():
+    def work():
+        try:
+            d = json.loads(get("https://services.swpc.noaa.gov/json/ovation_aurora_latest.json", 30))
+            cells = {}
+            for lon, lat, prob in (d.get("coordinates") or []):
+                try:
+                    lon, lat, prob = float(lon), float(lat), float(prob)
+                except Exception:
+                    continue
+                if prob <= 0:
+                    continue
+                key = (int(lon // 5), int(lat // 5))
+                if prob > cells.get(key, 0):
+                    cells[key] = prob
+            out = [[kx * 5 + 2.5, ky * 5 + 2.5, p] for (kx, ky), p in cells.items()]
+            return {"forecast_time": d.get("Forecast Time", ""), "cells": out}
+        except Exception as e:
+            return {"cells": [], "error": str(e)[:200]}
+    return cached("aurora", 1800, work)
 
 # ---------------- eventos naturales (EONET + FIRMS opcional) ----------------
 FIRMS_KEY = ""  # key gratis en https://firms.modaps.eosdis.nasa.gov/api (vacío = desactiva fuegos)
@@ -1239,6 +1316,12 @@ class Handler(SimpleHTTPRequestHandler):
                 return self.send_json(eonet())
             if u.path == "/api/space":
                 return self.send_json(space())
+            if u.path == "/api/launches":
+                return self.send_json(launches())
+            if u.path == "/api/donki":
+                return self.send_json(donki())
+            if u.path == "/api/aurora":
+                return self.send_json(aurora())
             if u.path == "/api/radar":
                 data = json.loads(get("https://api.rainviewer.com/public/weather-maps.json", 20))
                 return self.send_json(data)
