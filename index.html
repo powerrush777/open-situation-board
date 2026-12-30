@@ -166,6 +166,7 @@ activar cotizaciones y vuelos en vivo. Las noticias y el radar de tormentas func
       <button class="tab on" data-tab="news">📰 Noticias</button>
       <button class="tab" data-tab="cyber">🛡️ Ciber</button>
       <button class="tab" data-tab="world">🌍 Mundo</button>
+      <button class="tab" data-tab="space">🚀 Espacio</button>
       <button class="tab" data-tab="tweets">📣 Tuits</button>
     </div>
     <div id="newsTools">
@@ -196,6 +197,8 @@ activar cotizaciones y vuelos en vivo. Las noticias y el radar de tormentas func
       <div id="worldStats"><div class="empty">cargando…</div></div>
       <div class="bsky-head">💰 Gasto militar <span class="note">(Banco Mundial · último año disponible)</span></div>
       <div id="milSpendBox"><div class="empty">cargando…</div></div>
+      <div class="bsky-head">💱 USD/ARS <span class="note">(dolarapi.com)</span></div>
+      <div id="fxBox"><div class="empty">cargando…</div></div>
       <div class="bsky-head">☀️ Clima espacial <span class="note">(NOAA SWPC)</span></div>
       <div id="spaceBox"><div class="empty">cargando…</div></div>
       <div class="bsky-head">🌊 Estado del mar <span class="note">(Open-Meteo · puertos)</span></div>
@@ -203,6 +206,15 @@ activar cotizaciones y vuelos en vivo. Las noticias y el radar de tormentas func
       <div class="bsky-head">🚨 Crímenes y robos <span class="note">(police.uk · Londres)</span></div>
       <div id="crimeBox"><div class="empty">cargando…</div></div>
     </div>
+    <section id="tab-space" class="scroll" style="display:none">
+      <div class="bsky-head">🚀 Lanzamientos <span class="note">(Launch Library 2 · próximos)</span>
+        <button id="btnSpace" title="Actualizar">⟳</button></div>
+      <div id="launchList"><div class="empty">cargando lanzamientos…</div></div>
+      <div class="bsky-head">🌞 Actividad solar <span class="note">(NASA DONKI · últimos 7 días)</span></div>
+      <div id="donkiList"><div class="empty">cargando…</div></div>
+      <div class="bsky-head">🌌 Aurora <span class="note">(NOAA OVATION · celdas de 5°)</span></div>
+      <div id="auroraBox"><div class="empty">cargando…</div></div>
+    </section>
   </section>
 
   <section id="mapWrap">
@@ -241,7 +253,7 @@ activar cotizaciones y vuelos en vivo. Las noticias y el radar de tormentas func
   <span>Ciber: The Hacker News · SecurityWeek · BleepingComputer · Krebs · CISA · NIST · Project Zero · Schneier</span>
   <span>Militar: Naval News · Defense News · Aviation Week · Bases: OpenStreetMap/Overpass · Barcos: AIS (aisstream.io) · Gasto: Banco Mundial</span>
   <span>CVE: NVD · GitHub Advisories · CIRCL · Ataques: abuse.ch + Spamhaus · Indicadores: Banco Mundial + OWID · Crímenes: police.uk</span>
-  <span>Vuelos: OpenSky · Sismos: USGS · ISS: WhereTheISS · Radar: RainViewer · Satélites: NASA GIBS · Eventos naturales: NASA EONET/FIRMS · Aire/Mar: Open-Meteo · Espacio: NOAA SWPC · GDELT · Clima: Open-Meteo · Cotizaciones: Yahoo Finance</span>
+  <span>Vuelos: OpenSky · Sismos: USGS · ISS: WhereTheISS · Radar: RainViewer · Satélites: NASA GIBS · Eventos naturales: NASA EONET/FIRMS · Aire/Mar: Open-Meteo · Espacio: NOAA SWPC · Lanzamientos: Launch Library 2 · Actividad solar: NASA DONKI · Aurora: NOAA OVATION · GDELT · Clima: Open-Meteo · Cotizaciones: Yahoo Finance · Divisas: dolarapi</span>
   <span class="grow" style="flex:1"></span>
   <span id="lastUpdate"></span>
 </footer>
@@ -419,7 +431,7 @@ $("#newsSearch").addEventListener("input", e=>{ newsState.query=e.target.value; 
 $("#btnNews").onclick = ()=>loadNews().catch(console.error);
 
 /* ---- pestañas ---- */
-let tweetsLoaded=false, cyberLoaded=false, worldLoaded=false;
+let tweetsLoaded=false, cyberLoaded=false, worldLoaded=false, spaceLoaded=false;
 function showTab(t){
   document.querySelectorAll("#newsTabs .tab").forEach(b=>b.classList.toggle("on", b.dataset.tab===t));
   $("#newsTools").style.display  = t==="news"   ? "flex"  : "none";
@@ -427,9 +439,11 @@ function showTab(t){
   $("#tweetsPane").style.display = t==="tweets" ? "block" : "none";
   $("#cyberPane").style.display  = t==="cyber"  ? "block" : "none";
   $("#worldPane").style.display  = t==="world"  ? "block" : "none";
+  $("#tab-space").style.display  = t==="space"  ? "block" : "none";
   if(t==="tweets" && !tweetsLoaded) loadTweets();
   if(t==="cyber"  && !cyberLoaded){ cyberLoaded=true; loadCyber(); }
   if(t==="world"  && !worldLoaded){ worldLoaded=true; loadWorld(); }
+  if(t==="space"  && !spaceLoaded){ spaceLoaded=true; loadSpace(); }
 }
 
 /* ---- Ciber: CVEs ---- */
@@ -485,11 +499,87 @@ async function loadWorld(){
     cbox.innerHTML = `<div class="crime-row" style="color:var(--muted)"><span>Total ${esc(c.month)} · Londres</span><b>${c.total}</b></div>` +
       (c.categories||[]).map(x=>`<div class="crime-row"><span>${esc(x.name)}</span><b>${x.count}</b></div>`).join("");
   }catch(e){ cbox.innerHTML='<div class="empty">error</div>'; }
-  loadSpace(); loadMarine(); loadMilSpend();
+  loadSpaceWeather(); loadMarine(); loadMilSpend(); loadFx();
 }
 
-/* ---- clima espacial (NOAA) ---- */
+/* ---- USD/ARS (dolarapi) ---- */
+async function loadFx(){
+  const box = $("#fxBox");
+  if(!proxyOK){ box.innerHTML='<div class="empty">Ejecutá <b>python3 serve.py</b>.</div>'; return; }
+  try{
+    const d = await api("/api/fx");
+    const rates = d.rates||[];
+    if(!rates.length){ box.innerHTML='<div class="empty">sin datos</div>'; return; }
+    const ars = v => v==null ? "—" : Number(v).toLocaleString("es-AR",{maximumFractionDigits:2});
+    box.innerHTML = rates.map(r=>`<div class="crime-row"><span>${esc(r.nombre||r.casa)} <span class="note">${esc(r.fecha||"")}</span></span><b>${ars(r.compra)} / ${ars(r.venta)}</b></div>`).join("");
+  }catch(e){ box.innerHTML='<div class="empty">error</div>'; }
+}
+
+/* ---- Espacio: lanzamientos (LL2) · actividad solar (DONKI) · aurora (OVATION) ---- */
+function countdown(iso){
+  const t = Date.parse(iso||"");
+  if(isNaN(t)) return "";
+  let ms = t - Date.now();
+  const past = ms < 0;
+  if(past) ms = -ms;
+  const d = Math.floor(ms/86400000), h = Math.floor(ms%86400000/3600000);
+  return (past?"hace ":"en ")+d+"d "+h+"h";
+}
+function drawAurora(cv, cells, ftime){
+  const dpr = window.devicePixelRatio||1;
+  const w = cv.clientWidth||320, h = cv.clientHeight||170;
+  cv.width=w*dpr; cv.height=h*dpr;
+  const ctx = cv.getContext("2d"); ctx.scale(dpr,dpr);
+  ctx.fillStyle="#0a0e14"; ctx.fillRect(0,0,w,h); /* fondo oscuro */
+  for(const c of cells){
+    const lon=Number(c[0]), lat=Number(c[1]), p=Math.max(0,Math.min(100,Number(c[2])||0));
+    const x=(lon+180)/360*w, y=(90-lat)/180*h; /* equirectangular */
+    ctx.beginPath();
+    ctx.arc(x,y,1.5+(p/100)*9,0,Math.PI*2); /* radio ∝ prob */
+    ctx.fillStyle=`hsla(${120-(p/100)*120},85%,55%,.8)`; /* verde→rojo */
+    ctx.fill();
+  }
+  ctx.fillStyle="#94a3b8"; ctx.font="10px system-ui";
+  ctx.fillText(ftime||"", 6, h-6);
+}
 async function loadSpace(){
+  const lbox=$("#launchList"), dbox=$("#donkiList"), abox=$("#auroraBox");
+  if(!proxyOK){
+    const msg='<div class="empty">Ejecutá <b>python3 serve.py</b> para ver el pack Espacio.</div>';
+    lbox.innerHTML=msg; dbox.innerHTML=msg; abox.innerHTML=msg;
+    return;
+  }
+  try{
+    const d = await api("/api/launches");
+    const list = d.launches||[];
+    lbox.innerHTML = list.length ? list.map(l=>`<div class="crime-row">
+      <span>${esc(l.name||"?")} <span class="note">${esc(l.rocket||"")}${l.site?" · "+esc(l.site):""} · ${esc((l.date||"").slice(0,10))}</span></span>
+      <b>${esc(countdown(l.date))}</b></div>`).join("")
+      : '<div class="empty">sin lanzamientos próximos</div>';
+  }catch(e){ lbox.innerHTML='<div class="empty">error cargando lanzamientos</div>'; }
+  try{
+    const d = await api("/api/donki");
+    const ev = d.events||[];
+    dbox.innerHTML = ev.length ? ev.map(e=>`<div class="crime-row">
+      <span>${esc(e.type||"?")} <span class="note">${esc((e.date||"").slice(0,16).replace("T"," "))}</span></span>
+      <b>${esc(e.detail||"")}</b></div>`).join("")
+      : '<div class="empty">sin eventos en los últimos 7 días</div>';
+  }catch(e){ dbox.innerHTML='<div class="empty">error cargando actividad solar</div>'; }
+  try{
+    const d = await api("/api/aurora");
+    const cells = d.cells||[];
+    if(!cells.length){ abox.innerHTML='<div class="empty">sin datos de aurora</div>'; }
+    else{
+      abox.innerHTML = '<canvas id="auroraCanvas" style="width:100%;height:170px;display:block"></canvas>' +
+        '<div class="note" style="padding:5px 10px">Verde→rojo = probabilidad · círculo más grande = más probabilidad</div>';
+      drawAurora($("#auroraCanvas"), cells, d.forecast_time||"");
+    }
+  }catch(e){ abox.innerHTML='<div class="empty">error cargando aurora</div>'; }
+}
+$("#btnSpace").onclick = ()=>loadSpace();
+
+/* ---- clima espacial (NOAA) ---- */
+async function loadSpaceWeather(){
   const box = $("#spaceBox");
   if(!proxyOK){ box.innerHTML='<div class="empty">Ejecutá <b>python3 serve.py</b>.</div>'; return; }
   try{
@@ -1140,6 +1230,7 @@ $("#btnRefresh").onclick = ()=>{
   if($("#lyBases").checked) loadBases();
   if($("#lyShips").checked) loadShips();
   if(cyberLoaded) loadCyber();
+  if(spaceLoaded) loadSpace();
   if(worldLoaded) loadWorld();
 };
 setInterval(()=>loadNews().catch(console.error), 5*60*1000);
@@ -1151,6 +1242,8 @@ setInterval(()=>{ if($("#lyGoes").checked) loadGoes(); }, 15*60*1000);
 /* Mundo y Ciber: solo se auto-actualizan si la pestaña ya se abrió alguna vez */
 setInterval(()=>{ if(worldLoaded) loadWorld().catch(console.error); }, 20*60*1000);
 setInterval(()=>{ if(cyberLoaded) loadCyber().catch(console.error); }, 20*60*1000);
+/* Espacio: se auto-actualiza cada 15 min mientras la pestaña está visible */
+setInterval(()=>{ if(spaceLoaded && $("#tab-space").style.display!=="none") loadSpace().catch(console.error); }, 15*60*1000);
 boot();
 </script>
 </body>
